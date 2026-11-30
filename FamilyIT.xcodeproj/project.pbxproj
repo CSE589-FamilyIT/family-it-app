@@ -12,6 +12,8 @@
 		E10000000000000000000003 = {isa = PBXBuildFile; fileRef = E20000000000000000000003; };
 		E10000000000000000000004 = {isa = PBXBuildFile; fileRef = E20000000000000000000004; };
 		E10000000000000000000005 = {isa = PBXBuildFile; fileRef = E20000000000000000000005; };
+		F10000000000000000000001 /* NeuralVoiceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* NeuralVoiceService.swift */; };
+		F10000000000000000000002 /* familyit_voice_server.py in Resources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* familyit_voice_server.py */; };
 		D10000000000000000000001 = {isa = PBXBuildFile; fileRef = D20000000000000000000001; };
 		D10000000000000000000002 = {isa = PBXBuildFile; fileRef = D20000000000000000000002; };
         C10000000000000000000001 = {isa = PBXBuildFile; fileRef = C20000000000000000000001; };
@@ -40,6 +42,8 @@
 		E20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ActionRuntime.swift; sourceTree = "<group>"; };
 		E20000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ContactDirectory.swift; sourceTree = "<group>"; };
 		E20000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/MeetingRecorder.swift; sourceTree = "<group>"; };
+		F20000000000000000000001 /* NeuralVoiceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralVoiceService.swift; sourceTree = "<group>"; };
+		F20000000000000000000002 /* familyit_voice_server.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = familyit_voice_server.py; sourceTree = "<group>"; };
 		D20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelehealthDemoFlow.swift; sourceTree = "<group>"; };
 		D20000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelehealthDemoView.swift; sourceTree = "<group>"; };
         C20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/WiFiFlow.swift; sourceTree = "<group>"; };
@@ -129,6 +133,7 @@
 			children = (
 				A20000000000000000000004 /* SpeechRecognitionService.swift */,
 				A20000000000000000000005 /* SpeechSynthesizerService.swift */,
+				F20000000000000000000001 /* NeuralVoiceService.swift */,
 				A20000000000000000000006 /* VoiceAssistantViewModel.swift */,
 				A2000000000000000000000E /* MacAppLauncher.swift */,
 				A2000000000000000000000F /* CodexTroubleshootingEngine.swift */,
@@ -154,6 +159,7 @@
                 B20000000000000000000004,
 				A2000000000000000000000B /* Info.plist */,
 				A2000000000000000000000C /* FamilyIT.entitlements */,
+				F20000000000000000000002 /* familyit_voice_server.py */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -228,6 +234,7 @@
 			buildActionMask = 2147483647;
 			files = (
                 B10000000000000000000004,
+				F10000000000000000000002 /* familyit_voice_server.py in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -255,6 +262,7 @@
 				A10000000000000000000003 /* TroubleshootingEngine.swift in Sources */,
 				A10000000000000000000004 /* SpeechRecognitionService.swift in Sources */,
 				A10000000000000000000005 /* SpeechSynthesizerService.swift in Sources */,
+				F10000000000000000000001 /* NeuralVoiceService.swift in Sources */,
 				A10000000000000000000006 /* VoiceAssistantViewModel.swift in Sources */,
 				A10000000000000000000007 /* RootView.swift in Sources */,
 				A10000000000000000000008 /* HomeView.swift in Sources */,
