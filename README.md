@@ -14,6 +14,17 @@ Requires macOS 14+, Xcode with Swift 6.2+, and either Codex CLI or Claude Code i
 
 The checked-out working changes must be shared before another person can clone them. This implementation does not commit or push. The app uses local/ad-hoc development signing; rebuilding can invalidate macOS permissions. Use a stable Apple Development identity when available. Signed/notarized public distribution is a separate release.
 
+## Menu bar and fn push-to-talk
+
+Family IT puts a waveform icon in the menu bar. It fills in while listening. The menu has Start talking / Stop and send, Open Family IT, the **Hold fn to talk** toggle, Settings, and Quit. Closing the window leaves the app running in the menu bar.
+
+- **Hold fn (🌐)** from any app to talk, then let go to send.
+- **Tap fn** once for hands-free listening, then press fn again to send.
+- Pressing fn as part of a shortcut (fn+arrow, fn+F-key) cancels the listen instead of sending.
+- If the window was closed, holding fn reopens it. If it's already showing, focus stays in the current app.
+
+Hearing fn in other apps requires Accessibility permission. Family IT asks once on first launch, and the menu links to the setting until it's granted. If macOS shows the emoji picker or starts dictation on fn, set System Settings → Keyboard → “Press 🌐 key to” → **Do Nothing**. Turn the shortcut off in Settings → Talk shortcut.
+
 ## Try these requests
 
 - “Open Safari.”
@@ -57,7 +68,7 @@ The current recorder targets Zoom. Other meeting apps can have their links opene
 
 - **Microphone / Speech Recognition:** requested when dictating or taking meeting notes.
 - **Contacts:** requested for a named recipient or loading contacts in Settings.
-- **Accessibility:** needed for Safari invitation lookup and the retained Zoom preview hover explanations.
+- **Accessibility:** needed for hold-fn-to-talk from other apps, Safari invitation lookup, and the retained Zoom preview hover explanations. The fn monitor only checks modifier changes and whether another key was pressed during a hold; typed characters are never read.
 - **Screen & System Audio Recording:** needed to capture Zoom audio. No screen image output is registered.
 - **Automation:** macOS prompts when Family IT controls Messages or Notes.
 - **Location:** optional to expose Wi-Fi SSIDs; coordinates are not requested.

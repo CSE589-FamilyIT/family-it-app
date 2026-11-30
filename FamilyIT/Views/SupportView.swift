@@ -9,6 +9,7 @@ struct PreferencesView: View {
     @AppStorage("largerText") private var largerText = false
     @AppStorage("backend") private var backend = Backend.auto.rawValue
     @AppStorage("notesFolder") private var notesFolder = "Family IT"
+    @AppStorage(PushToTalkController.enabledKey) private var fnPushToTalk = true
     @StateObject private var contacts = ContactDirectory()
     @State private var alias = "my son"
     @State private var search = ""
@@ -25,6 +26,17 @@ struct PreferencesView: View {
                 }
                 HStack { Text("Speaking speed"); Slider(value: $speed, in: 0.25...0.55); Text(speed < 0.4 ? "Slower" : "Normal") }
                 Toggle("Larger text", isOn: $largerText)
+            }
+            Section("Talk shortcut") {
+                Toggle("Hold fn (🌐) to talk from any app", isOn: $fnPushToTalk)
+                Text("Hold fn while you speak and let go to send. Tap fn once to keep listening hands-free, then press fn again to send. Family IT needs Accessibility permission to notice the fn key in other apps.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Text("If an emoji window or dictation appears when you press fn, set Keyboard → “Press 🌐 key to” → Do Nothing.")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Button("Open Accessibility settings") { PushToTalkController.openAccessibilitySettings() }
+                    Button("Open Keyboard settings") { PushToTalkController.openKeyboardSettings() }
+                }
             }
             Section("AI assistant") {
                 Picker("Assistant", selection: $backend) {
@@ -80,7 +92,7 @@ struct SupportView: View {
                                    enabled: permissions.microphone == .authorized)
                         permission("Speech Recognition", detail: "Turns your spoken words into text. Apple may process speech according to your Mac’s settings.",
                                    enabled: permissions.speech == .authorized)
-                        permission("Accessibility", detail: "Reads meeting links in your open Safari invitation and explains Zoom preview controls under your pointer. Page content stays on this Mac.",
+                        permission("Accessibility", detail: "Lets you hold fn to talk from any app, reads meeting links in your open Safari invitation, and explains Zoom preview controls under your pointer. Typed keys and page content stay on this Mac.",
                                    enabled: permissions.accessibility)
                         permission("Contacts", detail: "Finds recipients locally by name. Enable access when you want to message a contact.",
                                    enabled: CNContactStore.authorizationStatus(for: .contacts) == .authorized)
