@@ -8,7 +8,7 @@ struct PreferencesView: View {
     @AppStorage("voiceSpeed") private var speed = 0.42
     @AppStorage("largerText") private var largerText = false
     @AppStorage("backend") private var backend = Backend.auto.rawValue
-    @AppStorage("notesFolder") private var notesFolder = "Family IT"
+    @AppStorage("notesFolder") private var notesFolder = "Mamo"
     @StateObject private var contacts = ContactDirectory()
     @State private var alias = "my son"
     @State private var search = ""
@@ -72,7 +72,7 @@ struct SupportView: View {
     @Environment(\.scenePhase) private var phase
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack { Text(page == "Permissions" ? "Your permissions" : "How Family IT works").font(.largeTitle.weight(.semibold)); Spacer(); Button("Done") { dismiss() } }
+            HStack { Text(page == "Permissions" ? "Your permissions" : "How Mamo works").font(.largeTitle.weight(.semibold)); Spacer(); Button("Done") { dismiss() } }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if page == "Permissions" {
@@ -105,7 +105,7 @@ struct SupportView: View {
             }
         }
         .padding(30).frame(width: 680, height: 620)
-        .background(FamilyITColors.warmBackground)
+        .background(MamoColors.warmBackground)
         .onAppear { permissions.refresh() }
         .onChange(of: phase) { _, value in if value == .active { permissions.refresh() } }
     }
