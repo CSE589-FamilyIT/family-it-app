@@ -82,8 +82,13 @@ struct MenuBarMenu: View {
     }
 
     func attach(_ assistant: VoiceAssistantViewModel, showWindow: @escaping () -> Void) {
+        let firstAttach = self.assistant == nil
         self.assistant = assistant
         self.showWindow = showWindow
+        // Always greet with the window at launch, even if it was closed when Mamo last quit.
+        if firstAttach {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.revealWindowIfHidden() }
+        }
         monitor.onEvent = { [weak self] event in self?.handle(event) }
         monitor.start()
         // Keyboard monitoring outside Mamo needs Accessibility. Ask once; the menu offers a link afterwards.
@@ -184,3 +189,4 @@ struct MenuBarMenu: View {
         }
     }
 }
+

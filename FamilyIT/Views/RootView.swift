@@ -71,7 +71,7 @@ private struct FloatingWindowConfigurator: NSViewRepresentable {
     private func configure(_ window: NSWindow?) {
         guard let window, let screen = window.screen ?? NSScreen.main else { return }
         window.level = .floating
-        window.collectionBehavior.insert(.canJoinAllSpaces)
+        window.collectionBehavior.formUnion([.canJoinAllSpaces, .fullScreenAuxiliary])
         let visible = screen.visibleFrame
         let size = NSSize(width: min(460, visible.width - 32), height: min(720, visible.height - 32))
         let origin = NSPoint(x: visible.maxX - size.width - 18,
