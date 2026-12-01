@@ -24,6 +24,11 @@
 	<string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Mamo uses Apple events to send messages and create notes when you request those actions.</string>
 	<key>NSContactsUsageDescription</key>

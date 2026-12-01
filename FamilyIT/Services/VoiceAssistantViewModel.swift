@@ -87,6 +87,9 @@ import Combine
         self.runtime = runtime ?? ActionRuntime(planner: planner)
         self.speaksResponses = speaksResponses
         if enableHoverGuide { zoomHoverGuide.start() }
+        if speaksResponses, SpeechSynthesizerService.selectedEngine == .natural {
+            NeuralVoiceService.shared.startIfInstalled()
+        }
         recordingObservation = self.runtime.recorder.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
