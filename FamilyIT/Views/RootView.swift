@@ -10,8 +10,7 @@ struct RootView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Label("Family IT", systemImage: "waveform")
-                    .font(.system(size: 20, weight: .semibold))
+                MamoLogo(markSize: 32)
                 Spacer()
                 Button(action: assistant.returnHome) {
                     Image(systemName: "arrow.counterclockwise")
@@ -28,7 +27,7 @@ struct RootView: View {
                 }
                 .menuStyle(.borderlessButton).fixedSize()
             }
-            .foregroundStyle(FamilyITColors.brand)
+            .foregroundStyle(MamoColors.brand)
             .padding(.horizontal, 22).padding(.top, 22).padding(.bottom, 12)
             if assistant.isRecordingMeeting {
                 HStack {
@@ -47,10 +46,10 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(FamilyITColors.warmBackground)
+        .background(MamoColors.warmBackground)
         .preferredColorScheme(.light)
-        .tint(FamilyITColors.brand)
-        .foregroundStyle(FamilyITColors.strongText)
+        .tint(MamoColors.brand)
+        .foregroundStyle(MamoColors.strongText)
         .environment(\.dynamicTypeSize, largerText ? .accessibility1 : .large)
         .sheet(isPresented: Binding(get: { support != nil }, set: { if !$0 { support = nil } })) {
             SupportView(page: support ?? "Help")

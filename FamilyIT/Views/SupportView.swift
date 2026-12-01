@@ -8,7 +8,7 @@ struct PreferencesView: View {
     @AppStorage("voiceSpeed") private var speed = 0.42
     @AppStorage("largerText") private var largerText = false
     @AppStorage("backend") private var backend = Backend.auto.rawValue
-    @AppStorage("notesFolder") private var notesFolder = "Family IT"
+    @AppStorage("notesFolder") private var notesFolder = "Mamo"
     @AppStorage(PushToTalkController.enabledKey) private var fnPushToTalk = true
     @StateObject private var contacts = ContactDirectory()
     @State private var alias = "my son"
@@ -29,7 +29,7 @@ struct PreferencesView: View {
             }
             Section("Talk shortcut") {
                 Toggle("Hold fn (🌐) to talk from any app", isOn: $fnPushToTalk)
-                Text("Hold fn while you speak and let go to send. Tap fn once to keep listening hands-free, then press fn again to send. Family IT needs Accessibility permission to notice the fn key in other apps.")
+                Text("Hold fn while you speak and let go to send. Tap fn once to keep listening hands-free, then press fn again to send. Mamo needs Accessibility permission to notice the fn key in other apps.")
                     .font(.callout).foregroundStyle(.secondary)
                 Text("If an emoji window or dictation appears when you press fn, set Keyboard → “Press 🌐 key to” → Do Nothing.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -84,7 +84,7 @@ struct SupportView: View {
     @Environment(\.scenePhase) private var phase
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack { Text(page == "Permissions" ? "Your permissions" : "How Family IT works").font(.largeTitle.weight(.semibold)); Spacer(); Button("Done") { dismiss() } }
+            HStack { Text(page == "Permissions" ? "Your permissions" : "How Mamo works").font(.largeTitle.weight(.semibold)); Spacer(); Button("Done") { dismiss() } }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if page == "Permissions" {
@@ -117,7 +117,7 @@ struct SupportView: View {
             }
         }
         .padding(30).frame(width: 680, height: 620)
-        .background(FamilyITColors.warmBackground)
+        .background(MamoColors.warmBackground)
         .onAppear { permissions.refresh() }
         .onChange(of: phase) { _, value in if value == .active { permissions.refresh() } }
     }

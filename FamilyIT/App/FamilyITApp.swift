@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 @main
@@ -7,7 +8,7 @@ struct FamilyITApp: App {
 
     var body: some Scene {
         // Single-instance window: reopening from the menu bar brings back the same window.
-        Window("Family IT", id: Self.mainWindowID) {
+        Window("Mamo", id: Self.mainWindowID) {
             RootView()
                 .environmentObject(assistant)
                 .frame(minWidth: 400, minHeight: 580)
@@ -15,6 +16,7 @@ struct FamilyITApp: App {
         .defaultSize(width: 460, height: 720)
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
+        // The Mamo rock in the macOS menu bar, beside Wi-Fi and the clock.
         MenuBarExtra {
             MenuBarMenu(assistant: assistant)
         } label: {

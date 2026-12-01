@@ -8,8 +8,11 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(systemName: assistant.isListening ? "waveform.circle.fill" : "waveform")
-            .accessibilityLabel(assistant.isListening ? "Family IT is listening" : "Family IT")
+        Group {
+            if assistant.isListening { Image(systemName: "waveform.circle.fill") }
+            else { Image(nsImage: MamoMenuBarIcon.image) }
+        }
+        .accessibilityLabel(assistant.isListening ? "Mamo is listening" : "Mamo")
             .onAppear {
                 PushToTalkController.shared.attach(assistant) { openWindow(id: FamilyITApp.mainWindowID) }
             }
@@ -23,13 +26,18 @@ struct MenuBarMenu: View {
 
     var body: some View {
         Text(statusText)
-        Button(assistant.isListening ? "Stop and send" : "Start talking") {
+        Button(assistant.isListening ? "Stop and send" : "Talk to Mamo") {
             showWindow()
             assistant.toggleListening()
         }
         .disabled(!assistant.isListening && (assistant.isPreparing || assistant.hasPendingAction))
-        Button("Open Family IT") { showWindow() }
+        Button("Open Mamo") { showWindow() }
             .keyboardShortcut("o")
+        Button("Check my Wi-Fi") {
+            showWindow()
+            assistant.begin(problem: "Check if I am connected to Wi-Fi")
+        }
+        .disabled(assistant.isPreparing)
         Divider()
         Toggle("Hold fn to talk", isOn: $fnEnabled)
         if fnEnabled && !AXIsProcessTrusted() {
@@ -38,7 +46,7 @@ struct MenuBarMenu: View {
         SettingsLink { Text("Settings…") }
             .keyboardShortcut(",")
         Divider()
-        Button("Quit Family IT") { NSApp.terminate(nil) }
+        Button("Quit Mamo") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 
@@ -78,7 +86,7 @@ struct MenuBarMenu: View {
         self.showWindow = showWindow
         monitor.onEvent = { [weak self] event in self?.handle(event) }
         monitor.start()
-        // Keyboard monitoring outside Family IT needs Accessibility. Ask once; the menu offers a link afterwards.
+        // Keyboard monitoring outside Mamo needs Accessibility. Ask once; the menu offers a link afterwards.
         if isEnabled, !AXIsProcessTrusted(), !UserDefaults.standard.bool(forKey: Self.promptedKey) {
             UserDefaults.standard.set(true, forKey: Self.promptedKey)
             let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary

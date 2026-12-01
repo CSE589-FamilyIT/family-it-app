@@ -1,4 +1,4 @@
-# Family IT
+# Mamo
 
 A native macOS voice assistant with immediate local actions and Codex/Claude planning for unfamiliar requests. The floating window stays beside the apps it opens.
 
@@ -16,14 +16,14 @@ The checked-out working changes must be shared before another person can clone t
 
 ## Menu bar and fn push-to-talk
 
-Family IT puts a waveform icon in the menu bar. It fills in while listening. The menu has Start talking / Stop and send, Open Family IT, the **Hold fn to talk** toggle, Settings, and Quit. Closing the window leaves the app running in the menu bar.
+Mamo puts its rock icon in the menu bar. It switches to a filled waveform while listening. The menu has Talk to Mamo / Stop and send, Open Mamo, Check my Wi-Fi, the **Hold fn to talk** toggle, Settings, and Quit. Closing the window leaves the app running in the menu bar.
 
 - **Hold fn (🌐)** from any app to talk, then let go to send.
 - **Tap fn** once for hands-free listening, then press fn again to send.
 - Pressing fn as part of a shortcut (fn+arrow, fn+F-key) cancels the listen instead of sending.
 - If the window was closed, holding fn reopens it. If it's already showing, focus stays in the current app.
 
-Hearing fn in other apps requires Accessibility permission. Family IT asks once on first launch, and the menu links to the setting until it's granted. If macOS shows the emoji picker or starts dictation on fn, set System Settings → Keyboard → “Press 🌐 key to” → **Do Nothing**. Turn the shortcut off in Settings → Talk shortcut.
+Hearing fn in other apps requires Accessibility permission. Mamo asks once on first launch, and the menu links to the setting until it's granted. If macOS shows the emoji picker or starts dictation on fn, set System Settings → Keyboard → “Press 🌐 key to” → **Do Nothing**. Turn the shortcut off in Settings → Talk shortcut.
 
 ## Try these requests
 
@@ -45,7 +45,7 @@ Every spoken/typed request enters the same router, including follow-ups. Complet
 
 Contacts are looked up locally by full name, unique first name, or nickname. Multiple people or multiple destinations produce a choice. The selected name/destination is remembered locally and revalidated against Contacts. Configure relationships such as **my son** in Settings → Notes and contacts: enter the alias, load contacts, and choose a person/destination.
 
-An explicit send/text/tell request submits immediately when recipient and message are clear. A draft/write request opens the conversation and displays the draft in Family IT; choosing Continue submits it. Family IT never converts a draft request into an automatic send.
+An explicit send/text/tell request submits immediately when recipient and message are clear. A draft/write request opens the conversation and displays the draft in Mamo; choosing Continue submits it. Mamo never converts a draft request into an automatic send.
 
 The fixed Messages implementation currently submits through an iMessage service. Availability of SMS relay depends on the user's Mac/iPhone setup and is not guaranteed. A successful script means submission to Messages, not delivery. If submission is uncertain, inspect the conversation before requesting another send. No automatic mutation retries occur.
 
@@ -59,7 +59,7 @@ The real workflow is flexible; it has no predetermined next act or hardcoded mee
 - A persistent **Taking meeting notes** indicator and **Stop notes** control remain visible. Response speech is suppressed during recording. Headphones reduce duplicate transcription when the microphone would otherwise hear speaker audio.
 - English recognition runs on-device. Each audio source rolls its recognition requests every 45 seconds and retains late final updates by segment identifier. Notes include source labels and timestamps, not verified speaker identities.
 - Stop ends capture, summarizes the actual transcript through the selected AI, and opens the saved Apple Note. Long transcripts are summarized in chunks rather than silently dropping the end. Empty capture never creates invented care instructions.
-- Notes are saved in the configured folder, default **Family IT**. Sharing uses the same cached summary; it does not summarize a second time or duplicate the saved note.
+- Notes are saved in the configured folder, default **Mamo**. Sharing uses the same cached summary; it does not summarize a second time or duplicate the saved note.
 - Raw audio is never saved. Transcript data remains in memory until a new recording/app termination; summaries persist in Apple Notes. A 200,000-character visit limit stops capture with a visible status.
 
 The current recorder targets Zoom. Other meeting apps can have their links opened but are not audio capture sources in this release.
@@ -70,14 +70,14 @@ The current recorder targets Zoom. Other meeting apps can have their links opene
 - **Contacts:** requested for a named recipient or loading contacts in Settings.
 - **Accessibility:** needed for hold-fn-to-talk from other apps, Safari invitation lookup, and the retained Zoom preview hover explanations. The fn monitor only checks modifier changes and whether another key was pressed during a hold; typed characters are never read.
 - **Screen & System Audio Recording:** needed to capture Zoom audio. No screen image output is registered.
-- **Automation:** macOS prompts when Family IT controls Messages or Notes.
+- **Automation:** macOS prompts when Mamo controls Messages or Notes.
 - **Location:** optional to expose Wi-Fi SSIDs; coordinates are not requested.
 
 Permission links/status are available under Settings & help → Permissions. Contact addresses, Wi-Fi status, and Safari accessibility trees are not automatically sent to the planner. Request text is sent when AI interpretation is needed; actual meeting transcripts are sent for summarization. Provider account data policies apply.
 
 The model selects typed actions and parameters. It has no execution tools. App-owned script templates receive literal arguments, not generated executable source. Validation rejects unknown actions, unsupported URL schemes/embedded credentials, and unbounded plans. External page/transcript text is treated as data.
 
-The runner uses fixed argument arrays/stdin, isolated temporary directories, disabled CLI tools/customizations, deadlines, and cancellation. Temporary schema/results are removed after requests. Accounts are used through their own installed CLI; credentials are not read by Family IT.
+The runner uses fixed argument arrays/stdin, isolated temporary directories, disabled CLI tools/customizations, deadlines, and cancellation. Temporary schema/results are removed after requests. Accounts are used through their own installed CLI; credentials are not read by Mamo.
 
 ## Verification
 

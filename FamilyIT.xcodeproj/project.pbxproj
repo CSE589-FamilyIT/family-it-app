@@ -387,7 +387,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FamilyIT/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Family IT";
+				INFOPLIST_KEY_CFBundleDisplayName = Mamo;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
@@ -413,7 +413,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = FamilyIT/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Family IT";
+				INFOPLIST_KEY_CFBundleDisplayName = Mamo;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0;
