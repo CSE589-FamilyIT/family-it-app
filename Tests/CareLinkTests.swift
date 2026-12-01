@@ -23,6 +23,18 @@ nonisolated final class FakeCareServer: CareTransport, @unchecked Sendable {
             .compactMap { $0.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
     }
 
+    nonisolated(unsafe) static let config: [String: Any] = [
+        "person": ["id": "p1", "name": "Margaret"],
+        "contacts": [[
+            "id": "c1", "name": "Sam Sharma", "nickname": NSNull(), "aliases": ["my son"],
+            "destinations": [["id": "d1", "kind": "phone", "value": "+1 425 555 0199", "label": "mobile"]],
+            "preferred_destination_id": "d1", "updated_at": "2026-12-01T18:00:00Z"
+        ]],
+        "preferences": ["send_without_confirm": false, "allow_meeting_notes": false, "notes_folder": "Mamo",
+                        "ai_backend": "automatic", "updated_at": "2026-12-01T18:00:00Z"],
+        "careTeam": [["name": "Sam", "relationship": "son", "role": "owner"]]
+    ]
+
     func send(_ request: URLRequest) async throws -> (Data, Int) {
         let path = request.url!.path.replacingOccurrences(of: "/device-api", with: "")
         let (offline, revoked, replies) = lock.withLock { () -> (Bool, Bool, [[String: String]]) in
@@ -35,11 +47,21 @@ nonisolated final class FakeCareServer: CareTransport, @unchecked Sendable {
             guard body["code"] as? String == "9F65ZR" else { return json(["error": "That code is wrong or expired."], 400) }
             return json(["deviceToken": "fitd_test", "deviceId": "device-1", "person": ["id": "p1", "name": "Margaret"]], 201)
         }
+        if path == "/register" {
+            let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+            return json(["deviceToken": "fitd_test", "deviceId": "device-2", "person": ["id": "p2", "name": body["name"] as! String],
+                         "invite": ["code": "K7MP2QXA", "expiresAt": "2026-12-08T18:00:00.000Z"]], 201)
+        }
         guard request.value(forHTTPHeaderField: "Authorization") == "Bearer fitd_test", !revoked else {
             return json(["error": "Unknown or revoked device"], 401)
         }
         switch (request.httpMethod, path) {
         case ("POST", "/heartbeat"): return json(["ok": true])
+        case ("POST", "/invites"): return json(["code": "N4PQ8RST", "expiresAt": "2026-12-09T18:00:00Z"], 201)
+        case ("GET", "/config"): return json(Self.config)
+        case ("POST", "/assist/plan"):
+            return json(["reply": "", "actions": [["type": "open_application", "application": "Notes", "element": NSNull(), "text": NSNull(), "requiresConfirmation": true]]])
+        case ("POST", "/assist/summarize"): return json(["summary": "• Take one tablet daily"])
         case ("POST", "/activity"): return json(["inserted": 1], 201)
         case ("POST", "/alerts"): return json(["id": "11111111-1111-1111-1111-111111111111", "status": "open", "at": "2026-12-01T18:00:00Z"], 201)
         case ("GET", let p) where p.hasSuffix("/replies"): return json(["status": "open", "replies": replies])

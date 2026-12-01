@@ -30,6 +30,26 @@ The checked-out working changes must be shared before another person can clone t
 
 Every spoken/typed request enters the same router, including follow-ups. Complete common commands run locally without AI. Other wording goes to one structured planner request returning up to eight ordered actions. The executor runs the plan without asking “I did it” between automated steps. Unknown tasks get an explanation or an essential question.
 
+## First run
+
+On first launch Family IT walks through: welcome → name → family (enter a code / set up myself / not now) → microphone check → assistant → try a request. Progress is saved after every step, and **Skip setup** is always available. Existing installs that are already connected to family skip it. Settings → Family connection → **Run setup again** restarts it.
+
+- **I have a code:** the family member's 6-character code (`POST /pair`). Links like `mamo://pair?code=9F65ZR` (from the download page or a family message) pre-fill the code; the person still presses Connect.
+- **Setting it up myself:** the Mac registers itself (`POST /register`) and shows an 8-character family invite code to send in Messages or copy. More invites: Settings → **Invite a family member**.
+- **Start at login:** offered on the last screen and in Settings (uses `SMAppService`, needs a signed build).
+
+## Assistant options
+
+When the Mac is connected to family, **Automatic** uses the hosted Family IT assistant (`/assist/plan` and `/assist/summarize` on the device API). The server holds the instructions; the Mac sends only the request and the same safe context it gives the CLIs, with a daily limit per person. Codex and Claude Code remain available as advanced choices in Settings. Without a family connection, Automatic uses whichever CLI is signed in.
+
+## Settings from family
+
+On launch and with each heartbeat, Family IT reads `/config`. Contacts and aliases the family adds (for example **my son**) work without Contacts access. The family can also set: send right away vs review first (when off, explicit sends become drafts that need Continue), meeting notes on or off, notes folder, and AI choice. Disconnecting removes these values.
+
+## Releases and updates
+
+`Scripts/release.sh` archives with a Developer ID certificate, notarizes and staples the app and DMG, and writes `appcast.json` (see the script header for one-time setup). Use the same team and bundle id for every release, or macOS will drop granted permissions. The app checks `FamilyITUpdateFeedURL` (Info.plist) on launch and daily and shows **A new version is ready**, which downloads the DMG. `site/` is the download page (`/get?code=…` shows the family's code).
+
 ## Family connection (caregiver alerts and recap)
 
 Family IT can tell a family member when the person asks for help, and keeps a recap they can open in the caregiver app (`mamo-caregiver-app`). It talks to the Supabase device API described in that repo's `docs/device-api.md`.

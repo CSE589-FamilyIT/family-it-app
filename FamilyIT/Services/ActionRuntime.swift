@@ -78,6 +78,9 @@ nonisolated enum ExecutionResult: Sendable {
             return .completed("Found the meeting link in Safari and opened it.")
         case .startRecording:
             guard !recorder.isRecording else { return .completed("I’m already taking meeting notes.") }
+            if UserDefaults.standard.object(forKey: FamilySettings.allowMeetingNotesKey) as? Bool == false {
+                throw AssistantFailure("Meeting notes are turned off by your family. Ask them to turn on meeting notes in the caregiver app.")
+            }
             summary = ""; summarySaved = false
             try await recorder.start()
             return .completed("I’m taking notes from your microphone and Zoom. Choose Stop notes when the visit ends.")

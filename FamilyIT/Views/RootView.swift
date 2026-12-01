@@ -38,11 +38,22 @@ struct RootView: View {
                 }.font(.body.weight(.semibold)).padding(.horizontal, 22).padding(.bottom, 8)
                 Text(assistant.meetingStatus).font(.caption).padding(.horizontal, 22)
             }
+            if let update = assistant.updater.available, assistant.onboarding.flow.isComplete {
+                HStack {
+                    Label("A new version (\(update.version)) is ready", systemImage: "arrow.down.circle")
+                    Spacer()
+                    Button("Get it", action: assistant.updater.install)
+                }.font(.callout.weight(.medium)).padding(.horizontal, 22).padding(.bottom, 8)
+            }
             Group {
+                if !assistant.onboarding.flow.isComplete {
+                    OnboardingView(store: assistant.onboarding)
+                } else {
                 switch assistant.screen {
                 case .home: HomeView()
                 case .assistant: AssistantView()
                 case .telehealthDemo: TelehealthDemoView()
+                }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,6 +66,18 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { support != nil }, set: { if !$0 { support = nil } })) {
             SupportView(page: support ?? "Help")
         }
+        .sheet(isPresented: Binding(get: { assistant.pendingPairCode != nil }, set: { if !$0 { assistant.pendingPairCode = nil } })) {
+            VStack(spacing: 18) {
+                Text("Connect to your family").font(.largeTitle.weight(.semibold))
+                Text("Check that this code matches the one your family sent, then choose Connect.").font(.title3)
+                    .multilineTextAlignment(.center)
+                FamilyCodeEntry(initialCode: assistant.pendingPairCode ?? "") { assistant.pendingPairCode = nil }
+                Button("Not now") { assistant.pendingPairCode = nil }.buttonStyle(.borderless)
+            }
+            .padding(32).frame(width: 480)
+            .environmentObject(assistant)
+        }
+        .onAppear { assistant.updater.start() }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: assistant.screen)
         .background(FloatingWindowConfigurator())
     }

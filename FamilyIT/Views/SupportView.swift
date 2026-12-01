@@ -11,8 +11,10 @@ struct PreferencesView: View {
     @AppStorage("notesFolder") private var notesFolder = "Family IT"
     @StateObject private var contacts = ContactDirectory()
     @EnvironmentObject private var careLink: CareLink
+    @EnvironmentObject private var assistant: VoiceAssistantViewModel
     @State private var pairingCode = ""
     @State private var pairing = false
+    @State private var startAtLogin = LoginItem.isEnabled
     @State private var alias = "my son"
     @State private var search = ""
     @State private var detail = ""
@@ -21,6 +23,27 @@ struct PreferencesView: View {
             Section("Family connection") {
                 if careLink.isPaired {
                     Label("Connected. Your family is told when you ask for help, and can see a recap of what Family IT did.", systemImage: "person.2.fill")
+                    if careLink.careTeam.isEmpty {
+                        Text("No one in your family has joined yet. Share an invite code below.").font(.callout).foregroundStyle(.secondary)
+                    } else {
+                        Text("Family: " + careLink.careTeam.map { $0.relationship.isEmpty ? $0.name : "\($0.name) (\($0.relationship))" }.joined(separator: ", "))
+                    }
+                    if let invite = careLink.invite, invite.expiresAt > Date() {
+                        HStack {
+                            Text("Invite code: \(invite.code)").font(.title3.monospaced()).textSelection(.enabled)
+                            Spacer()
+                            Button("Copy invitation") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(invite.shareText, forType: .string)
+                            }
+                        }
+                    }
+                    Button("Invite a family member") {
+                        Task {
+                            do { try await careLink.createInvite(); detail = "Share the invite code with your family member." }
+                            catch { detail = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+                        }
+                    }
                     if careLink.pendingEventCount > 0 {
                         Text("\(careLink.pendingEventCount) updates will be sent when the internet is back.").font(.callout).foregroundStyle(.secondary)
                     }
@@ -37,6 +60,24 @@ struct PreferencesView: View {
                     }
                 }
                 if let error = careLink.lastError { Text(error).font(.callout).foregroundStyle(.red) }
+                if !careLink.isPaired {
+                    Button("Run setup again") { assistant.onboarding.flow = OnboardingFlow() }
+                }
+            }
+            Section("Startup and updates") {
+                Toggle("Start Family IT when I log in", isOn: $startAtLogin)
+                    .onChange(of: startAtLogin) { _, value in
+                        if !LoginItem.set(value) { startAtLogin = LoginItem.isEnabled; detail = "macOS didn’t allow that. Check System Settings → General → Login Items." }
+                    }
+                if let update = assistant.updater.available {
+                    HStack { Text("Version \(update.version) is available."); Spacer(); Button("Download", action: assistant.updater.install) }
+                } else {
+                    HStack {
+                        Text("Version \(CareLink.appVersion)")
+                        Spacer()
+                        Button("Check for updates") { Task { await assistant.updater.check(); detail = assistant.updater.available == nil ? "You have the latest version." : "" } }
+                    }
+                }
             }
             Section("Reading and speech") {
                 Toggle("Read responses aloud", isOn: $voiceEnabled)

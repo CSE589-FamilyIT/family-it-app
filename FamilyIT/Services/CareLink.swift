@@ -35,6 +35,54 @@ nonisolated struct CarePairing: Codable, Equatable, Sendable {
     let personName: String
 }
 
+/// A family invite code the person can share (M2 self-setup).
+nonisolated struct CareInvite: Codable, Equatable, Sendable {
+    let code: String
+    let expiresAt: Date
+    var shareText: String {
+        "Join me on Family IT so you can help me with my computer. Install the Family IT caregiver app and enter code \(code)."
+    }
+}
+
+nonisolated struct CareTeamMember: Codable, Equatable, Sendable {
+    let name: String
+    let relationship: String
+    let role: String
+}
+
+/// Contacts and assistant settings the family manages from the caregiver app (M5).
+nonisolated struct CareConfig: Codable, Equatable, Sendable {
+    struct Destination: Codable, Equatable, Sendable { let id: String; let kind: String; let value: String; let label: String? }
+    struct Contact: Codable, Equatable, Sendable {
+        let id: String
+        let name: String
+        let nickname: String?
+        let aliases: [String]
+        let destinations: [Destination]
+        let preferredDestinationId: String?
+        enum CodingKeys: String, CodingKey {
+            case id, name, nickname, aliases, destinations
+            case preferredDestinationId = "preferred_destination_id"
+        }
+        var preferredDestination: Destination? {
+            destinations.first { $0.id == preferredDestinationId } ?? destinations.first
+        }
+    }
+    struct Preferences: Codable, Equatable, Sendable {
+        let sendWithoutConfirm: Bool
+        let allowMeetingNotes: Bool
+        let notesFolder: String
+        let aiBackend: String
+        enum CodingKeys: String, CodingKey {
+            case sendWithoutConfirm = "send_without_confirm", allowMeetingNotes = "allow_meeting_notes"
+            case notesFolder = "notes_folder", aiBackend = "ai_backend"
+        }
+    }
+    let contacts: [Contact]
+    let preferences: Preferences?
+    let careTeam: [CareTeamMember]?
+}
+
 nonisolated struct CareLinkError: LocalizedError, Equatable, Sendable {
     let status: Int
     let message: String
@@ -179,6 +227,11 @@ nonisolated private extension String {
     /// The help request currently open, if any. Caregiver replies appear in `replies`.
     @Published private(set) var openAlertId: String?
     @Published private(set) var replies: [CareReply] = []
+    @Published private(set) var invite: CareInvite?
+    @Published private(set) var careTeam: [CareTeamMember] = []
+    /// Called after each successful /config fetch so settings and contacts can be applied.
+    var onConfig: ((CareConfig) -> Void)?
+    var onUnpair: (() -> Void)?
     var isPaired: Bool { pairing != nil }
     var personName: String { pairing?.personName ?? "" }
     var latestCaregiverReply: CareReply? { replies.last(where: \.isFromCaregiver) }
@@ -210,11 +263,19 @@ nonisolated private extension String {
         if let data = defaults.data(forKey: Keys.outbox) {
             outbox = (try? Self.decoder.decode([CareActivityEvent].self, from: data)) ?? []
         }
+        if pairing != nil, let data = defaults.data(forKey: Keys.invite) {
+            invite = try? Self.decoder.decode(CareInvite.self, from: data)
+        }
+        if pairing != nil, let data = defaults.data(forKey: Keys.team) {
+            careTeam = (try? Self.decoder.decode([CareTeamMember].self, from: data)) ?? []
+        }
     }
 
     private enum Keys {
         static let pairing = "careLink.pairing"
         static let outbox = "careLink.outbox"
+        static let invite = "careLink.invite"
+        static let team = "careLink.careTeam"
     }
 
     // MARK: Pairing
@@ -227,12 +288,78 @@ nonisolated private extension String {
         struct Response: Decodable { let deviceToken: String; let deviceId: String; let person: Person }
         let data = try await call("POST", "/pair", body: Body(code: cleaned, deviceName: deviceName, appVersion: Self.appVersion), authorized: false)
         let response = try Self.decoder.decode(Response.self, from: data)
-        secrets.write(response.deviceToken)
-        let value = CarePairing(deviceId: response.deviceId, personName: response.person.name)
+        adopt(token: response.deviceToken, deviceId: response.deviceId, personName: response.person.name)
+    }
+
+    /// Self-setup: registers this Mac without a caregiver and returns a family invite code.
+    @discardableResult
+    func register(name: String, deviceName: String = Host.current().localizedName ?? "Mac") async throws -> CareInvite {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw CareLinkError(status: 400, message: "Tell me what to call you first.") }
+        struct Body: Encodable { let name, deviceName, appVersion: String }
+        struct Person: Decodable { let id: String; let name: String }
+        struct Response: Decodable { let deviceToken: String; let deviceId: String; let person: Person; let invite: CareInvite }
+        let data = try await call("POST", "/register", body: Body(name: String(trimmed.prefix(80)), deviceName: deviceName, appVersion: Self.appVersion), authorized: false)
+        let response = try Self.decoder.decode(Response.self, from: data)
+        adopt(token: response.deviceToken, deviceId: response.deviceId, personName: response.person.name)
+        store(invite: response.invite)
+        return response.invite
+    }
+
+    /// A fresh family invite (for example to add a second family member).
+    @discardableResult
+    func createInvite() async throws -> CareInvite {
+        let data = try await call("POST", "/invites", body: Optional<String>.none)
+        let value = try Self.decoder.decode(CareInvite.self, from: data)
+        store(invite: value)
+        return value
+    }
+
+    private func store(invite value: CareInvite) {
+        invite = value
+        defaults.set(try? Self.encoder.encode(value), forKey: Keys.invite)
+    }
+
+    private func adopt(token: String, deviceId: String, personName: String) {
+        secrets.write(token)
+        let value = CarePairing(deviceId: deviceId, personName: personName)
         defaults.set(try? JSONEncoder().encode(value), forKey: Keys.pairing)
         pairing = value
         lastError = nil
         start()
+    }
+
+    // MARK: Config (M5)
+
+    /// Fetches contacts, preferences and the care team set by the family.
+    @discardableResult
+    func refreshConfig() async -> CareConfig? {
+        guard isPaired else { return nil }
+        do {
+            let data = try await call("GET", "/config", body: Optional<String>.none)
+            let config = try Self.decoder.decode(CareConfig.self, from: data)
+            if let team = config.careTeam {
+                careTeam = team
+                defaults.set(try? Self.encoder.encode(team), forKey: Keys.team)
+            }
+            onConfig?(config)
+            return config
+        } catch { note(error); return nil }
+    }
+
+    // MARK: Hosted assistant (M4)
+
+    /// Plans with the hosted assistant. Returns raw ActionPlan JSON.
+    func hostedPlan(request: String, context: String) async throws -> Data {
+        struct Body: Encodable { let request: String; let context: String }
+        return try await call("POST", "/assist/plan", body: Body(request: String(request.prefix(2000)), context: String(context.suffix(4000))), timeout: 45)
+    }
+
+    func hostedSummary(transcript: String) async throws -> String {
+        struct Body: Encodable { let transcript: String }
+        struct Reply: Decodable { let summary: String }
+        let data = try await call("POST", "/assist/summarize", body: Body(transcript: transcript), timeout: 60)
+        return try Self.decoder.decode(Reply.self, from: data).summary
     }
 
     func unpair() {
@@ -240,8 +367,13 @@ nonisolated private extension String {
         secrets.write(nil)
         defaults.removeObject(forKey: Keys.pairing)
         defaults.removeObject(forKey: Keys.outbox)
+        defaults.removeObject(forKey: Keys.invite)
+        defaults.removeObject(forKey: Keys.team)
         outbox = []
+        invite = nil
+        careTeam = []
         pairing = nil
+        onUnpair?()
         openAlertId = nil
         replies = []
     }
@@ -270,6 +402,7 @@ nonisolated private extension String {
         do {
             _ = try await call("POST", "/heartbeat", body: Body(appVersion: Self.appVersion, wifiName: await wifiName()))
             await flush()
+            await refreshConfig()
         } catch { note(error) }
     }
 
@@ -378,9 +511,9 @@ nonisolated private extension String {
 
     // MARK: HTTP
 
-    private func call<B: Encodable>(_ method: String, _ path: String, body: B?, authorized: Bool = true) async throws -> Data {
+    private func call<B: Encodable>(_ method: String, _ path: String, body: B?, authorized: Bool = true, timeout: TimeInterval = 20) async throws -> Data {
         guard let url = URL(string: baseURL.absoluteString + path) else { throw CareLinkError(status: 0, message: "Bad URL") }
-        var request = URLRequest(url: url, timeoutInterval: 20)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {

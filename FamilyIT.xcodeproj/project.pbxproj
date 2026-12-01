@@ -13,6 +13,10 @@
 		E10000000000000000000004 = {isa = PBXBuildFile; fileRef = E20000000000000000000004; };
 		E10000000000000000000005 = {isa = PBXBuildFile; fileRef = E20000000000000000000005; };
 		F10000000000000000000001 /* CareLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* CareLink.swift */; };
+		F10000000000000000000002 /* FamilySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* FamilySettings.swift */; };
+		F10000000000000000000003 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* OnboardingFlow.swift */; };
+		F10000000000000000000004 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000004 /* AppUpdater.swift */; };
+		F10000000000000000000005 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000005 /* OnboardingView.swift */; };
 		D10000000000000000000001 = {isa = PBXBuildFile; fileRef = D20000000000000000000001; };
 		D10000000000000000000002 = {isa = PBXBuildFile; fileRef = D20000000000000000000002; };
         C10000000000000000000001 = {isa = PBXBuildFile; fileRef = C20000000000000000000001; };
@@ -42,6 +46,10 @@
 		E20000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ContactDirectory.swift; sourceTree = "<group>"; };
 		E20000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/MeetingRecorder.swift; sourceTree = "<group>"; };
 		F20000000000000000000001 /* CareLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/CareLink.swift; sourceTree = "<group>"; };
+		F20000000000000000000002 /* FamilySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/FamilySettings.swift; sourceTree = "<group>"; };
+		F20000000000000000000003 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/OnboardingFlow.swift; sourceTree = "<group>"; };
+		F20000000000000000000004 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/AppUpdater.swift; sourceTree = "<group>"; };
+		F20000000000000000000005 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/OnboardingView.swift; sourceTree = "<group>"; };
 		D20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelehealthDemoFlow.swift; sourceTree = "<group>"; };
 		D20000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelehealthDemoView.swift; sourceTree = "<group>"; };
         C20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/WiFiFlow.swift; sourceTree = "<group>"; };
@@ -95,6 +103,10 @@
 				E20000000000000000000004,
 				E20000000000000000000005,
 				F20000000000000000000001 /* CareLink.swift */,
+				F20000000000000000000002 /* FamilySettings.swift */,
+				F20000000000000000000003 /* OnboardingFlow.swift */,
+				F20000000000000000000004 /* AppUpdater.swift */,
+				F20000000000000000000005 /* OnboardingView.swift */,
                 B20000000000000000000001,
                 C20000000000000000000001,
                 C20000000000000000000002,
@@ -247,6 +259,10 @@
 				E10000000000000000000004,
 				E10000000000000000000005,
 				F10000000000000000000001 /* CareLink.swift in Sources */,
+				F10000000000000000000002 /* FamilySettings.swift in Sources */,
+				F10000000000000000000003 /* OnboardingFlow.swift in Sources */,
+				F10000000000000000000004 /* AppUpdater.swift in Sources */,
+				F10000000000000000000005 /* OnboardingView.swift in Sources */,
 				D10000000000000000000001,
 				D10000000000000000000002,
                 B10000000000000000000001,
