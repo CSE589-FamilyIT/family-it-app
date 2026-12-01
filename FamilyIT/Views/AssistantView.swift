@@ -19,6 +19,7 @@ struct AssistantView: View {
                 }.buttonStyle(SecondaryActionButtonStyle())
             }
             .font(.callout)
+            CaregiverReplyBanner()
             Spacer(minLength: 12)
             if let turn = assistant.currentTurn {
                 Text(turn.kind == .question ? "FAMILY IT" : "HERE TO HELP")
@@ -110,12 +111,39 @@ struct AssistantView: View {
     }
     @ViewBuilder private var assistanceButtons: some View {
         Button("I need more help") { assistant.needsMoreHelp() }.buttonStyle(SecondaryActionButtonStyle())
+        Button { assistant.askFamilyForHelp() } label: { Label("Ask my family", systemImage: "person.2") }
+            .buttonStyle(SecondaryActionButtonStyle())
+            .help("Let your family know you’d like help")
         Button("Explain differently", action: assistant.explainDifferently)
             .buttonStyle(SecondaryActionButtonStyle()).accessibilityLabel("Explain that differently")
         Button { assistant.repeatInstruction() } label: { Label("Read again", systemImage: "speaker.wave.2") }
             .buttonStyle(SecondaryActionButtonStyle())
         if assistant.isWiFiFlow {
             Button("Go back", action: assistant.returnHome).buttonStyle(SecondaryActionButtonStyle())
+        }
+    }
+}
+
+/// Shows the latest reply from the caregiver on an open help request.
+struct CaregiverReplyBanner: View {
+    @EnvironmentObject private var assistant: VoiceAssistantViewModel
+    var body: some View {
+        if let reply = assistant.caregiverReply {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "bubble.left.fill").foregroundStyle(FamilyITColors.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(reply.authorName ?? "Your family") says").font(.callout.weight(.semibold))
+                    Text(reply.body).font(.title3).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Button("Close", action: assistant.dismissCaregiverReplies).buttonStyle(.borderless)
+            }
+            .padding(16).frame(maxWidth: 640)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .accessibilityElement(children: .combine)
+        } else if assistant.isWaitingForFamily {
+            Label("Your family has been told. Their reply will show here.", systemImage: "person.2")
+                .font(.callout).foregroundStyle(FamilyITColors.muted)
         }
     }
 }

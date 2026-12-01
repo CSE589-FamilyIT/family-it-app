@@ -30,6 +30,21 @@ The checked-out working changes must be shared before another person can clone t
 
 Every spoken/typed request enters the same router, including follow-ups. Complete common commands run locally without AI. Other wording goes to one structured planner request returning up to eight ordered actions. The executor runs the plan without asking “I did it” between automated steps. Unknown tasks get an explanation or an essential question.
 
+## Family connection (caregiver alerts and recap)
+
+Family IT can tell a family member when the person asks for help, and keeps a recap they can open in the caregiver app (`mamo-caregiver-app`). It talks to the Supabase device API described in that repo's `docs/device-api.md`.
+
+1. In the caregiver app, the family member chooses **Connect a computer** and gets a 6-character code.
+2. On the Mac, open Settings → **Family connection**, enter the code, and choose Connect. The device token is stored in the Keychain.
+
+What reaches the caregiver:
+
+- **Urgent help request:** the **Ask my family** button, saying something like “get my son” or “I need a real person”, or the assistant failing (or “I need more help” being pressed) twice in one session. The alert carries a short recap of the session. Caregiver replies appear on screen and are read aloud.
+- **Failed task (info):** the first time a task can’t be finished.
+- **Recap only:** completed tasks (opened apps, sent/drafted messages, notes, Wi-Fi outcomes) show up in the caregiver's Activity tab.
+
+Only safe action descriptions are sent. Message bodies, contact addresses, note text, transcripts and screen content are never included; the person's own request is included only when it can't contain any of those. Recap events are queued while offline and sent later. If the caregiver revokes the device, Family IT returns to the pairing screen. Set the `careLinkBaseURL` default to point at another Supabase project.
+
 ## Contacts and Messages
 
 Contacts are looked up locally by full name, unique first name, or nickname. Multiple people or multiple destinations produce a choice. The selected name/destination is remembered locally and revalidated against Contacts. Configure relationships such as **my son** in Settings → Notes and contacts: enter the alias, load contacts, and choose a person/destination.

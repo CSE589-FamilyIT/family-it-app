@@ -15,6 +15,7 @@ struct FamilyITApp: App {
         .windowResizability(.contentMinSize)
         Settings {
             PreferencesView().frame(width: 600, height: 650)
+                .environmentObject(assistant.careLink)
         }
     }
 }

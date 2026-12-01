@@ -14,6 +14,7 @@ struct HomeView: View {
 
     private var content: some View {
         VStack(spacing: 28) {
+            CaregiverReplyBanner()
             Spacer(minLength: 12)
             VStack(spacing: 24) {
                 Text("How can I help?")
