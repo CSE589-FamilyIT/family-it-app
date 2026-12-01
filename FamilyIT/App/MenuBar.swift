@@ -72,6 +72,8 @@ struct MenuBarMenu: View {
     private static let tapThreshold: TimeInterval = 0.35
 
     private let monitor = FnKeyMonitor()
+    /// fn talk shows this small notch panel instead of the full window.
+    private let notch = NotchOverlay()
     private weak var assistant: VoiceAssistantViewModel?
     private var showWindow: (() -> Void)?
     private var handsFree = false
@@ -88,6 +90,10 @@ struct MenuBarMenu: View {
         // Always greet with the window at launch, even if it was closed when Mamo last quit.
         if firstAttach {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.revealWindowIfHidden() }
+        }
+        notch.attach(assistant) {
+            showWindow()
+            NSApp.activate()
         }
         monitor.onEvent = { [weak self] event in self?.handle(event) }
         monitor.start()
@@ -111,12 +117,18 @@ struct MenuBarMenu: View {
                 return
             }
             handsFree = false
+            notch.handsFree = false
             assistant.startListening()
-            if assistant.isListening { revealWindowIfHidden() }
+            if assistant.isListening { notch.show() }
         case .released(let heldFor):
             if ignoreNextRelease { ignoreNextRelease = false; return }
             guard assistant.isListening else { return }
-            if heldFor < Self.tapThreshold { handsFree = true } else { assistant.finishListening() }
+            if heldFor < Self.tapThreshold {
+                handsFree = true
+                notch.handsFree = true
+            } else {
+                assistant.finishListening()
+            }
         case .interrupted:
             // fn was part of a shortcut (fn+arrow, fn+F-key), not a talk gesture.
             if ignoreNextRelease { ignoreNextRelease = false; return }
@@ -124,7 +136,7 @@ struct MenuBarMenu: View {
         }
     }
 
-    /// The window floats, so only reopen it when it was closed. Avoids stealing focus from the app being used.
+    /// Reopens the main window only when it was closed. Used at launch.
     private func revealWindowIfHidden() {
         let visible = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain }
         if !visible { showWindow?() }

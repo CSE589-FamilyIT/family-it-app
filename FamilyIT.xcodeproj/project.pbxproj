@@ -24,6 +24,7 @@
         B10000000000000000000003 = {isa = PBXBuildFile; fileRef = B20000000000000000000003; };
 		A10000000000000000000001 /* FamilyITApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* FamilyITApp.swift */; };
 		A10000000000000000000040 /* MenuBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000040 /* MenuBar.swift */; };
+		A10000000000000000000041 /* NotchOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000041 /* NotchOverlay.swift */; };
 		A10000000000000000000002 /* AssistantTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AssistantTurn.swift */; };
 		A10000000000000000000003 /* TroubleshootingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* TroubleshootingEngine.swift */; };
 		A10000000000000000000004 /* SpeechRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SpeechRecognitionService.swift */; };
@@ -55,6 +56,7 @@
         B20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/SupportView.swift; sourceTree = "<group>"; };
 		A20000000000000000000001 /* FamilyITApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyITApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000040 /* MenuBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBar.swift; sourceTree = "<group>"; };
+		A20000000000000000000041 /* NotchOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchOverlay.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* AssistantTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantTurn.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* TroubleshootingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TroubleshootingEngine.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* SpeechRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognitionService.swift; sourceTree = "<group>"; };
@@ -117,6 +119,7 @@
 			children = (
 				A20000000000000000000001 /* FamilyITApp.swift */,
 				A20000000000000000000040 /* MenuBar.swift */,
+				A20000000000000000000041 /* NotchOverlay.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -262,6 +265,7 @@
                 B10000000000000000000003,
 				A10000000000000000000001 /* FamilyITApp.swift in Sources */,
 				A10000000000000000000040 /* MenuBar.swift in Sources */,
+				A10000000000000000000041 /* NotchOverlay.swift in Sources */,
 				A10000000000000000000002 /* AssistantTurn.swift in Sources */,
 				A10000000000000000000003 /* TroubleshootingEngine.swift in Sources */,
 				A10000000000000000000004 /* SpeechRecognitionService.swift in Sources */,

@@ -21,7 +21,8 @@ Mamo puts its rock icon in the menu bar. It switches to a filled waveform while 
 - **Hold fn (🌐)** from any app to talk, then let go to send.
 - **Tap fn** once for hands-free listening, then press fn again to send.
 - Pressing fn as part of a shortcut (fn+arrow, fn+F-key) cancels the listen instead of sending.
-- If the window was closed, holding fn reopens it. If it's already showing, focus stays in the current app.
+- fn talk doesn't open the big window. A small black panel drops out of the camera notch instead (below the menu bar on Macs without a notch). It shows a listening waveform with your words, then “Working on it…”, then the answer, and tucks away after a few seconds. Focus stays in the app you're using.
+- When Mamo needs a choice or confirmation, the panel shows **Mamo needs you** with an **Open Mamo** button. Clicking the panel opens the full window.
 
 Hearing fn in other apps requires Accessibility permission. Mamo asks once on first launch, and the menu links to the setting until it's granted. If macOS shows the emoji picker or starts dictation on fn, set System Settings → Keyboard → “Press 🌐 key to” → **Do Nothing**. Turn the shortcut off in Settings → Talk shortcut.
 
