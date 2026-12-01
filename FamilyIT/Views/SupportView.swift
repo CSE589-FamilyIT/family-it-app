@@ -58,7 +58,7 @@ struct PreferencesView: View {
                 }
                 HStack { Text("Speaking speed"); Slider(value: $speed, in: 0.25...0.55); Text(speed < 0.4 ? "Slower" : "Normal") }
                 Button("Preview voice") {
-                    preview.speak("Hi! I'm Family IT. Tell me what you need, and I'll take care of it, one step at a time.") {}
+                    preview.speak("Hi! I'm Mamo. Tell me what you need, and I'll take care of it, one step at a time.") {}
                 }
                 Toggle("Larger text", isOn: $largerText)
             }
