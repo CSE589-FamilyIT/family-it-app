@@ -30,6 +30,9 @@ Hearing fn in other apps requires Accessibility permission. Mamo asks once on fi
 
 - “Open Safari.”
 - “Open Safari then open Notes.”
+- “Start a Zoom meeting.”
+- “Mute me.” / “Unmute my Zoom microphone.”
+- “Start a Zoom meeting then mute me.”
 - “Check if I am connected to Wi-Fi.”
 - “Text John that I’m joining my appointment.”
 - “Open Messages and text John that I will be there soon.”
@@ -97,6 +100,14 @@ The fixed Messages implementation currently submits through an iMessage service.
 ## Telehealth and notes
 
 The real workflow is flexible; it has no predetermined next act or hardcoded meeting URL.
+
+Zoom meeting controls use Accessibility to start from Home or the meeting preview,
+or set your own microphone to muted/unmuted during a detected active meeting.
+Repeated microphone requests preserve the requested state. Mamo verifies the
+result and never retries a potentially successful press automatically. Sign-in,
+disconnected audio, host restrictions, and unfamiliar layouts produce an
+explanation. Starting a meeting never starts notes capture. See
+[the FAM-13 validation checklist](docs/fam-13-validation.md) for live acceptance.
 
 - Wi-Fi checks open settings and read CoreWLAN locally. Hidden/redacted network names are reported as unavailable. Joining a network remains a separate guided flow; passwords are entered only in System Settings.
 - Safari invitation lookup reads accessible URLs from the front Safari window, bounded by a time/node limit. It recognizes Zoom, Google Meet, and Teams meeting URLs. Multiple links produce a choice; inaccessible Gmail content produces an honest request to open/paste the link. It does not search the Gmail account or require Safari JavaScript automation.

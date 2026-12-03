@@ -40,13 +40,19 @@ extension ActionExecuting {
     let planner: any ActionPlanning
     private let executor = SafeComputerExecutor()
     private let wifi = WiFiStatusService()
+    private let zoom: any ZoomControlling
     private(set) var summary = ""
     private var summarySaved = false
-    init(planner: any ActionPlanning) { self.planner = planner }
+    init(planner: any ActionPlanning, zoom: (any ZoomControlling)? = nil) {
+        self.planner = planner
+        self.zoom = zoom ?? ZoomControlService()
+    }
 
     func execute(_ proposed: ComputerAction) async throws -> ExecutionResult {
         let action = try proposed.validated()
         switch action.type {
+        case .startZoomMeeting, .muteZoomMicrophone, .unmuteZoomMicrophone:
+            return .completed(try await zoom.execute(action.type))
         case .sendMessage, .draftMessage:
             let recipient: ContactChoice
             do { recipient = try await contacts.resolve(action.application!) }

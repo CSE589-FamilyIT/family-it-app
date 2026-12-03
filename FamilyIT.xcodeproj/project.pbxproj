@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		131000000000000000000001 /* ZoomControlService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 132000000000000000000001 /* ZoomControlService.swift */; };
 		E10000000000000000000001 = {isa = PBXBuildFile; fileRef = E20000000000000000000001; };
 		E10000000000000000000002 = {isa = PBXBuildFile; fileRef = E20000000000000000000002; };
 		E10000000000000000000003 = {isa = PBXBuildFile; fileRef = E20000000000000000000003; };
@@ -44,6 +45,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		132000000000000000000001 /* ZoomControlService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomControlService.swift; sourceTree = "<group>"; };
 		E20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ActionPlan.swift; sourceTree = "<group>"; };
 		E20000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ActionPlanner.swift; sourceTree = "<group>"; };
 		E20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ActionRuntime.swift; sourceTree = "<group>"; };
@@ -152,6 +154,7 @@
 		A40000000000000000000005 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				132000000000000000000001 /* ZoomControlService.swift */,
 				A20000000000000000000004 /* SpeechRecognitionService.swift */,
 				A20000000000000000000005 /* SpeechSynthesizerService.swift */,
 				F20000000000000000000001 /* NeuralVoiceService.swift */,
@@ -266,6 +269,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				131000000000000000000001 /* ZoomControlService.swift in Sources */,
 				E10000000000000000000001,
 				E10000000000000000000002,
 				E10000000000000000000003,

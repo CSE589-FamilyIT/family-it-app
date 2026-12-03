@@ -36,7 +36,7 @@ nonisolated enum ActionRouter {
         let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = text.lowercased().replacingOccurrences(of: "’", with: "'")
         func plan(_ actions: [ComputerAction]) -> ActionPlan { .init(reply: "", actions: actions) }
-        if lower.hasPrefix("don't ") || lower.hasPrefix("do not ") {
+        if lower.range(of: #"^(?:(?:can|could|would) you (?:please )?|please )?(?:don't|do not|never)\s"#, options: .regularExpression) != nil {
             return .init(reply: "Okay, I won’t take that action.", actions: [])
         }
         // Message content is opaque. Never split it into additional commands or open links from it.
@@ -46,13 +46,6 @@ nonisolated enum ActionRouter {
         }
         if let match = captures(#"^(?:(?:can|could) you (?:please )?|please )?(?:send|text|share) (?:the |my )?(?:meeting |visit )?(?:notes|summary) to (.+?)[.!?]*$"#, text) {
             return plan([.init(type: .shareSummary, application: match[0])])
-        }
-        if lower.range(of: #"\b(stop|finish|end)\b.*\b(recording|taking notes|meeting notes)\b"#, options: .regularExpression) != nil ||
-            ["stop recording", "stop taking notes", "finish my notes", "the meeting is over"].contains(lower) {
-            return plan([.init(type: .stopRecording)])
-        }
-        if lower.range(of: #"\b(record|start|take)\b.*\b(meeting|notes|call)\b"#, options: .regularExpression) != nil {
-            return plan([.init(type: .startRecording)])
         }
         if let note = captures(#"^(?:(?:can|could) you |please )?(?:create|make|write|save) (?:a )?note (?:called|named|titled) (.+?) (?:saying|with|:)\s*(.+)$"#, text) {
             return plan([.init(type: .createNote, element: note[0], text: note[1])])
@@ -66,6 +59,24 @@ nonisolated enum ActionRouter {
                 return plan(first.actions + second.actions)
             }
             return nil
+        }
+        let command = lower.replacingOccurrences(of: #"^(?:(?:can|could|would) you (?:please )?|please )"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".!? "))
+        if ["start meeting", "start a meeting", "start the meeting", "start my meeting", "start zoom meeting", "start a zoom meeting", "start my zoom meeting", "start the zoom meeting", "start meeting in zoom", "start a meeting in zoom", "start new meeting", "start a new meeting", "start a new zoom meeting"].contains(command) {
+            return plan([.init(type: .startZoomMeeting)])
+        }
+        if ["mute me", "mute my microphone", "mute my mic", "mute zoom", "mute my zoom microphone", "mute my zoom mic", "mute me in zoom", "mute my microphone in zoom", "mute my mic in zoom"].contains(command) {
+            return plan([.init(type: .muteZoomMicrophone)])
+        }
+        if ["unmute me", "unmute my microphone", "unmute my mic", "unmute zoom", "unmute my zoom microphone", "unmute my zoom mic", "unmute me in zoom", "unmute my microphone in zoom", "unmute my mic in zoom"].contains(command) {
+            return plan([.init(type: .unmuteZoomMicrophone)])
+        }
+        if lower.range(of: #"\b(stop|finish|end)\b.*\b(recording|taking notes|meeting notes)\b"#, options: .regularExpression) != nil ||
+            ["stop recording", "stop taking notes", "finish my notes", "the meeting is over"].contains(lower) {
+            return plan([.init(type: .stopRecording)])
+        }
+        if lower.range(of: #"\b(record|recording)\b.*\b(meeting|call)\b|\b(record|start|take)\b.*\bnotes\b"#, options: .regularExpression) != nil {
+            return plan([.init(type: .startRecording)])
         }
         if lower.range(of: #"\b(join|open|find)\b.*\b(meeting|appointment|invite|invitation)\b"#, options: .regularExpression) != nil,
            !lower.contains("http") { return plan([.init(type: .findMeeting)]) }
