@@ -30,6 +30,15 @@ The checked-out working changes must be shared before another person can clone t
 
 Every spoken/typed request enters the same router, including follow-ups. Complete common commands run locally without AI. Other wording goes to one structured planner request returning up to eight ordered actions. The executor runs the plan without asking “I did it” between automated steps. Unknown tasks get an explanation or an essential question.
 
+## Natural voice (on-device)
+
+Settings → Reading and speech → **Natural (on this Mac)** uses the open Kokoro-82M neural voice instead of the robotic system voice. Choose **Download natural voice** once (about 350 MB, SHA-256 verified, stored in `~/Library/Application Support/FamilyIT/Voice`). Requires [`uv`](https://docs.astral.sh/uv/) (`brew install uv`); the first start lets uv fetch the Python packages, later starts take a few seconds.
+
+- A small helper (`FamilyIT/Resources/familyit_voice_server.py`) runs Kokoro locally, binds to 127.0.0.1 only, requires a per-launch secret, and exits when Family IT quits or crashes. Text and audio never leave the Mac.
+- Responses are split into sentences: the first sentence plays while the next one is generated, so speech starts in about a second.
+- Ten curated voices (warm, calm, deep, playful, UK) with preview. The speed slider applies to both engines.
+- Until the natural voice is ready, or if it fails mid-response, the system voice speaks the rest. Download a Premium system voice for the best fallback.
+
 ## Contacts and Messages
 
 Contacts are looked up locally by full name, unique first name, or nickname. Multiple people or multiple destinations produce a choice. The selected name/destination is remembered locally and revalidated against Contacts. Configure relationships such as **my son** in Settings → Notes and contacts: enter the alias, load contacts, and choose a person/destination.
