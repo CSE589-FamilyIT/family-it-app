@@ -7,7 +7,7 @@ import NaturalLanguage
 ///
 /// Model files are downloaded once into Application Support after an explicit
 /// request in Settings and verified by SHA-256. The sidecar binds to 127.0.0.1
-/// only, requires a per-launch secret, and exits when Family IT exits. Spoken
+/// only, requires a per-launch secret, and exits when Mamo exits. Spoken
 /// text never leaves the Mac.
 @MainActor final class NeuralVoiceService: ObservableObject {
     static let shared = NeuralVoiceService()
@@ -173,7 +173,7 @@ import NaturalLanguage
             return
         }
         guard let uv = Self.locateUV() else {
-            state = .unavailable("Natural voice needs the free “uv” tool. Install it with: brew install uv — then reopen Family IT.")
+            state = .unavailable("Natural voice needs the free “uv” tool. Install it with: brew install uv — then reopen Mamo.")
             return
         }
         state = .starting

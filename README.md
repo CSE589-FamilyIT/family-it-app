@@ -14,6 +14,18 @@ Requires macOS 14+, Xcode with Swift 6.2+, and either Codex CLI or Claude Code i
 
 The checked-out working changes must be shared before another person can clone them. This implementation does not commit or push. The app uses local/ad-hoc development signing; rebuilding can invalidate macOS permissions. Use a stable Apple Development identity when available. Signed/notarized public distribution is a separate release.
 
+## Menu bar and fn push-to-talk
+
+Mamo puts its rock icon in the menu bar. It switches to a filled waveform while listening. The menu has Talk to Mamo / Stop and send, Open Mamo, Check my Wi-Fi, the **Hold fn to talk** toggle, Settings, and Quit. Closing the window leaves the app running in the menu bar.
+
+- **Hold fn (🌐)** from any app to talk, then let go to send.
+- **Tap fn** once for hands-free listening, then press fn again to send.
+- Pressing fn as part of a shortcut (fn+arrow, fn+F-key) cancels the listen instead of sending.
+- fn talk doesn't open the big window. A small black panel drops out of the camera notch instead (below the menu bar on Macs without a notch). It shows a listening waveform with your words, then “Working on it…”, then the answer, and tucks away after a few seconds. Focus stays in the app you're using.
+- When Mamo needs a choice or confirmation, the panel shows **Mamo needs you** with an **Open Mamo** button. Clicking the panel opens the full window.
+
+Hearing fn in other apps requires Accessibility permission. Mamo asks once on first launch, and the menu links to the setting until it's granted. If macOS shows the emoji picker or starts dictation on fn, set System Settings → Keyboard → “Press 🌐 key to” → **Do Nothing**. Turn the shortcut off in Settings → Talk shortcut.
+
 ## Try these requests
 
 - “Open Safari.”
@@ -34,7 +46,7 @@ Every spoken/typed request enters the same router, including follow-ups. Complet
 
 Settings → Reading and speech → **Natural (on this Mac)** uses the open Kokoro-82M neural voice instead of the robotic system voice. Choose **Download natural voice** once (about 350 MB, SHA-256 verified, stored in `~/Library/Application Support/FamilyIT/Voice`). Requires [`uv`](https://docs.astral.sh/uv/) (`brew install uv`); the first start lets uv fetch the Python packages, later starts take a few seconds.
 
-- A small helper (`FamilyIT/Resources/familyit_voice_server.py`) runs Kokoro locally, binds to 127.0.0.1 only, requires a per-launch secret, and exits when Family IT quits or crashes. Text and audio never leave the Mac.
+- A small helper (`FamilyIT/Resources/familyit_voice_server.py`) runs Kokoro locally, binds to 127.0.0.1 only, requires a per-launch secret, and exits when Mamo quits or crashes. Text and audio never leave the Mac.
 - Responses are split into sentences: the first sentence plays while the next one is generated, so speech starts in about a second.
 - Ten curated voices (warm, calm, deep, playful, UK) with preview. The speed slider applies to both engines.
 - Until the natural voice is ready, or if it fails mid-response, the system voice speaks the rest. Download a Premium system voice for the best fallback.
@@ -66,7 +78,7 @@ The current recorder targets Zoom. Other meeting apps can have their links opene
 
 - **Microphone / Speech Recognition:** requested when dictating or taking meeting notes.
 - **Contacts:** requested for a named recipient or loading contacts in Settings.
-- **Accessibility:** needed for Safari invitation lookup and the retained Zoom preview hover explanations.
+- **Accessibility:** needed for hold-fn-to-talk from other apps, Safari invitation lookup, and the retained Zoom preview hover explanations. The fn monitor only checks modifier changes and whether another key was pressed during a hold; typed characters are never read.
 - **Screen & System Audio Recording:** needed to capture Zoom audio. No screen image output is registered.
 - **Automation:** macOS prompts when Mamo controls Messages or Notes.
 - **Location:** optional to expose Wi-Fi SSIDs; coordinates are not requested.

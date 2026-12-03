@@ -402,6 +402,17 @@ import Combine
             catch { if currentTicket == ticket, !Task.isCancelled { show(error); canRetry = true } }
         }
     }
+    /// Push-to-talk entry points (fn key). Safe to call in any state.
+    func startListening() { if !isListening { toggleListening() } }
+    func finishListening() { if isListening { toggleListening() } }
+    func cancelListening() {
+        guard isListening else { return }
+        listenTask?.cancel(); listenTask = nil
+        recognition.stopAndReturnTranscript()
+        heardText = ""
+        if screen == .home { typedProblem = "" }
+        activity = .idle
+    }
     func toggleListening() {
         if isListening {
             listenTask?.cancel()

@@ -170,6 +170,7 @@ struct SecondaryActionButtonStyle: PrimitiveButtonStyle {
 struct TalkControl: View {
     @EnvironmentObject private var assistant: VoiceAssistantViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("fnPushToTalk") private var fnPushToTalk = true
     var compact = false
     var body: some View {
         Button(action: assistant.toggleListening) {
@@ -185,6 +186,11 @@ struct TalkControl: View {
                 Text(assistant.isListening ? "Tap to finish" : "Tap to talk")
                     .font(.system(size: compact ? 19 : 22, weight: .semibold))
                     .foregroundStyle(MamoColors.brand)
+                if !compact && fnPushToTalk && !assistant.isListening {
+                    Text("or hold fn")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(MamoColors.brand.opacity(0.7))
+                }
             }
             .contentShape(Rectangle())
         }
