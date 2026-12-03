@@ -7,12 +7,16 @@ import Foundation
 }
 
 @MainActor final class ActionPlanner: ActionPlanning {
+    /// Hosted assistant (M4): used when this Mac is connected to family.
+    weak var careLink: CareLink?
     private var selection: (Backend, Backend)?
     private(set) var backendLabel = "On your Mac"
     private var compatible = Set<String>()
 
     func diagnostics() async -> String {
-        var lines: [String] = []
+        var lines: [String] = [careLink?.isPaired == true
+            ? "Mamo assistant: ready (connected to family)"
+            : "Mamo assistant: connect to family to turn it on"]
         for backend in [Backend.codex, .claude] {
             guard let executable = BackendDiscovery.executable(backend) else {
                 lines.append("\(backend.label): not installed"); continue
@@ -26,6 +30,12 @@ import Foundation
     private func backend() async throws -> Backend {
         let requested = Backend(rawValue: ProcessInfo.processInfo.environment["FAMILY_IT_BACKEND"] ??
             UserDefaults.standard.string(forKey: "backend") ?? "auto") ?? .auto
+        let hostedReady = careLink?.isPaired == true
+        if requested == .hosted || (requested == .auto && hostedReady) {
+            guard hostedReady else { throw AssistantFailure("The Mamo assistant needs a family connection. Enter a code in Settings → Family connection.") }
+            backendLabel = Backend.hosted.label
+            return .hosted
+        }
         if let selection, selection.0 == requested { return selection.1 }
         let selected: Backend
         if requested == .auto {
@@ -42,6 +52,10 @@ import Foundation
     }
 
     func plan(_ request: String, context: String) async throws -> ActionPlan {
+        if try await backend() == .hosted, let careLink {
+            // The server holds the same instructions; the Mac sends only the request and safe context.
+            return try ActionPlan.decode(await careLink.hostedPlan(request: request, context: context))
+        }
         let prompt = """
         You are Mamo, an action assistant running on a Mac. Return JSON matching the schema.
         Return all requested supported actions, in execution order (maximum 8). Ask a concise question
@@ -79,6 +93,14 @@ import Foundation
             current += line + "\n"
         }
         if !current.isEmpty { chunks.append(current) }
+        if try await backend() == .hosted, let careLink {
+            var hosted: [String] = []
+            for piece in Self.split(transcript, limit: 60_000) {
+                try Task.checkCancellation()
+                hosted.append(try await careLink.hostedSummary(transcript: piece))
+            }
+            return hosted.count == 1 ? hosted[0] : try await careLink.hostedSummary(transcript: hosted.joined(separator: "\n"))
+        }
         var summaries: [String] = []
         for chunk in chunks {
             try Task.checkCancellation()
@@ -132,6 +154,16 @@ import Foundation
         guard let envelope = try JSONSerialization.jsonObject(with: output) as? [String: Any],
               let result = envelope["structured_output"] else { throw GuidanceError.invalidResponse }
         return try JSONSerialization.data(withJSONObject: result)
+    }
+
+    nonisolated static func split(_ text: String, limit: Int) -> [String] {
+        var pieces: [String] = [], current = ""
+        for line in text.components(separatedBy: .newlines) {
+            if current.count + line.count + 1 > limit, !current.isEmpty { pieces.append(current); current = "" }
+            current += String(line.prefix(limit)) + "\n"
+        }
+        if !current.isEmpty { pieces.append(current) }
+        return pieces
     }
 
     nonisolated static var schema: String {

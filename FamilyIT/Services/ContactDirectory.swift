@@ -45,6 +45,8 @@ nonisolated struct ContactSelectionNeeded: Error, Sendable {
             if let known = choices.first(where: { $0.destination == query }) { return known }
             return .init(contactID: "literal", name: query, nickname: "", destination: query, label: "address")
         }
+        // Contacts the family set up in the caregiver app work without Contacts access.
+        if let family = FamilySettings.familyContact(matching: query) { return family }
         try await load()
         let key = Self.normalize(query)
         if let data = UserDefaults.standard.data(forKey: "contactAlias.\(key)"),
@@ -68,7 +70,7 @@ nonisolated struct ContactSelectionNeeded: Error, Sendable {
         return exact.isEmpty ? choices.filter { normalize($0.name).split(separator: " ").contains(Substring(key)) } : exact
     }
 
-    nonisolated private static func normalize(_ text: String) -> String {
+    nonisolated static func normalize(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }

@@ -2,9 +2,10 @@ import Foundation
 import Darwin
 
 nonisolated enum Backend: String, CaseIterable, Sendable {
-    case auto, codex, claude, mock
+    case auto, codex, claude, mock, hosted
     var label: String {
         switch self {
+        case .hosted: "Mamo assistant"
         case .auto: "Automatic"
         case .codex: "Codex"
         case .claude: "Claude"
@@ -137,8 +138,10 @@ nonisolated enum BackendDiscovery {
     private var generation = UUID()
     func start(problem: String) async throws -> AssistantTurn {
         reset()
-        let requested = Backend(rawValue: ProcessInfo.processInfo.environment["FAMILY_IT_BACKEND"]
+        var requested = Backend(rawValue: ProcessInfo.processInfo.environment["FAMILY_IT_BACKEND"]
             ?? UserDefaults.standard.string(forKey: "backend") ?? "auto") ?? .auto
+        // The legacy step-by-step engine only runs on local CLIs.
+        if requested == .hosted { requested = .auto }
         if selectedRequest != requested { selected = nil }
         selectedRequest = requested
         if selected == nil {

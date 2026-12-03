@@ -20,6 +20,19 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.familyit.FamilyIT.pair</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>mamo</string>
+			</array>
+		</dict>
+	</array>
+	<key>FamilyITUpdateFeedURL</key>
+	<string>https://mamo.app/appcast.json</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key>

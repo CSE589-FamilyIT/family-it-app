@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get Family IT for your Mac</title>
+<meta name="description" content="Family IT helps with your computer. Say what you need, and your family can help when you ask.">
+<meta name="robots" content="noindex">
+<style>
+  :root { --brand:#1f4d45; --muted:#5c6b63; --accent:#a34d38; --bg:#f7f9f5; --card:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:20px/1.5 -apple-system, BlinkMacSystemFont, "Atkinson Hyperlegible", system-ui, sans-serif; color:#213029; background:var(--bg); }
+  main { max-width:640px; margin:0 auto; padding:48px 24px 64px; }
+  h1 { font-size:40px; line-height:1.15; letter-spacing:-0.02em; color:var(--brand); margin:0 0 12px; font-weight:600; }
+  p { margin:0 0 16px; color:var(--muted); }
+  .card { background:var(--card); border-radius:22px; padding:28px; margin:28px 0; box-shadow:0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(31,77,69,.06); }
+  .button { display:inline-block; background:var(--brand); color:#fff; text-decoration:none; font-weight:600; padding:16px 28px; border-radius:999px; font-size:22px; }
+  .button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+  .secondary { background:transparent; color:var(--brand); border:2px solid var(--brand); }
+  .code { font:600 44px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.18em; color:var(--brand); margin:8px 0 16px; }
+  ol { padding-left:1.2em; color:#213029; } li { margin-bottom:10px; }
+  .small { font-size:16px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Family IT for your Mac</h1>
+  <p>Say or type what you need, like “Open my email” or “Check my Wi-Fi”. When you ask, your family is told and can help.</p>
+
+  <div class="card">
+    <a id="download" class="button" href="#">Download for Mac</a>
+    <p class="small" id="version" style="margin-top:14px">Requires macOS 14 or later.</p>
+  </div>
+
+  <div class="card" id="code-card" hidden>
+    <p style="color:#213029;margin-bottom:4px"><strong>Your family's connection code</strong></p>
+    <div class="code" id="code"></div>
+    <p>After installing, Family IT will ask for this code. If it's already installed:</p>
+    <a id="open" class="button secondary" href="#">Open Family IT and connect</a>
+  </div>
+
+  <div class="card">
+    <p style="color:#213029"><strong>How to install</strong></p>
+    <ol>
+      <li>Choose <strong>Download for Mac</strong>, then open the file in your Downloads.</li>
+      <li>Drag <strong>Family IT</strong> into the <strong>Applications</strong> folder.</li>
+      <li>Open Family IT from Applications. It will guide you from there.</li>
+    </ol>
+  </div>
+  <p class="small">Family IT is signed and checked by Apple. Your messages, contacts and screen stay on your Mac.</p>
+</main>
+<script>
+  // Download URL comes from the same feed the app uses for updates.
+  fetch('/appcast.json', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .then(feed => {
+      document.getElementById('download').href = feed.url;
+      document.getElementById('version').textContent =
+        'Version ' + feed.version + ' · Requires macOS ' + (feed.minimumSystemVersion || '14') + ' or later.';
+    })
+    .catch(() => { document.getElementById('download').href = '/download/latest.dmg'; });
+
+  const raw = new URLSearchParams(location.search).get('code') || '';
+  const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length >= 4 && code.length <= 12) {
+    document.getElementById('code-card').hidden = false;
+    document.getElementById('code').textContent = code;
+    document.getElementById('open').href = 'mamo://pair?code=' + encodeURIComponent(code);
+  }
+</script>
+</body>
+</html>

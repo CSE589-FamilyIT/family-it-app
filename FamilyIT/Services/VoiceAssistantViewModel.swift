@@ -49,6 +49,10 @@ import Combine
     // The archived presentation build owns the fixed flow; this build accepts general requests.
     var isTelehealthDemo: Bool { screen == .telehealthDemo }
     let careLink: CareLink
+    let onboarding: OnboardingStore
+    let updater = AppUpdater()
+    /// A mamo://pair code that arrived after onboarding finished; RootView shows the connect sheet.
+    @Published var pendingPairCode: String?
     /// Safe recap of this session (since the last "New question"), sent with help requests.
     private var sessionSteps: [String] = []
     private var sessionFailures = 0
@@ -90,7 +94,9 @@ import Combine
 
     init(engine: TroubleshootingEngine = CodexTroubleshootingEngine(), planner: any ActionPlanning = ActionPlanner(), runtime: (any ActionExecuting)? = nil, speaksResponses: Bool = true, enableHoverGuide: Bool = true, careLink: CareLink? = nil) {
         self.engine = engine
-        self.careLink = careLink ?? CareLink()
+        let link = careLink ?? CareLink()
+        self.careLink = link
+        self.onboarding = OnboardingStore(alreadySetUp: link.isPaired)
         self.planner = planner
         self.runtime = runtime ?? ActionRuntime(planner: planner)
         self.speaksResponses = speaksResponses
@@ -101,7 +107,7 @@ import Combine
         recordingObservation = self.runtime.recorder.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
-        careObservation = self.careLink.objectWillChange.sink { [weak self] _ in
+        careObservation = self.careLink.objectWillChange.merge(with: onboarding.objectWillChange, updater.objectWillChange).sink { [weak self] _ in
             self?.objectWillChange.send()
         }
         let status = wifiStatus
@@ -110,6 +116,9 @@ import Combine
             guard let self else { return }
             speak(AssistantTurn(text: "Message from \(reply.authorName ?? "your family"): \(reply.body)", kind: .reassurance))
         }
+        self.careLink.onConfig = { FamilySettings.apply($0) }
+        self.careLink.onUnpair = { FamilySettings.clear() }
+        (planner as? ActionPlanner)?.careLink = self.careLink
         self.careLink.start()
     }
     private var careObservation: AnyCancellable?
@@ -169,6 +178,11 @@ import Combine
                     return value
                 }
                 if remainingActions.contains(where: { $0.type == .shareSummary }) { throw GuidanceError.unsafeAction }
+            } else if !FamilySettings.sendsWithoutConfirmation() {
+                // The family asked to review messages first: sends become drafts that need Continue.
+                remainingActions = remainingActions.map { action in
+                    action.type == .sendMessage ? .init(type: .draftMessage, application: action.application, text: action.text) : action
+                }
             }
             if remainingActions.isEmpty {
                 currentTurn = .init(text: plan.reply.isEmpty ? "Tell me what you’d like to do." : plan.reply, kind: .question)
@@ -491,6 +505,22 @@ import Combine
         task?.cancel(); task = nil
         listenTask?.cancel(); listenTask = nil
         recognition.stopAndReturnTranscript(); voice.stop()
+    }
+}
+
+// MARK: - Onboarding and links (M1)
+extension VoiceAssistantViewModel {
+    /// Reads a short line aloud (onboarding prompts, connection confirmations).
+    func say(_ text: String) { speak(AssistantTurn(text: text, kind: .reassurance)) }
+
+    /// mamo://pair?code=… from the download page or the family's message. Never pairs by itself.
+    func handle(url: URL) {
+        guard let code = OnboardingFlow.pairingCode(in: url) else { return }
+        if onboarding.flow.isComplete {
+            if !careLink.isPaired { pendingPairCode = code }
+        } else {
+            onboarding.flow.receive(url)
+        }
     }
 }
 

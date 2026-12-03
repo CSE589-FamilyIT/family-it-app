@@ -12,6 +12,7 @@ struct FamilyITApp: App {
             RootView()
                 .environmentObject(assistant)
                 .frame(minWidth: 400, minHeight: 580)
+                .onOpenURL { assistant.handle(url: $0) }
         }
         .defaultSize(width: 460, height: 720)
         .windowStyle(.hiddenTitleBar)
@@ -26,6 +27,7 @@ struct FamilyITApp: App {
         Settings {
             PreferencesView().frame(width: 600, height: 650)
                 .environmentObject(assistant.careLink)
+                .environmentObject(assistant)
         }
     }
 }
