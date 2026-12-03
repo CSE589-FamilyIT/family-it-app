@@ -30,7 +30,7 @@ struct MenuBarMenu: View {
             showWindow()
             assistant.toggleListening()
         }
-        .disabled(!assistant.isListening && (assistant.isPreparing || assistant.hasPendingAction))
+        .disabled(!assistant.isListening && !assistant.canListen)
         Button("Open Mamo") { showWindow() }
             .keyboardShortcut("o")
         Button("Check my Wi-Fi") {

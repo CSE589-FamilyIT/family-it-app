@@ -6,6 +6,11 @@ nonisolated struct ActionChoice: Identifiable, Sendable {
     let title: String
     let action: ComputerAction
     var contact: ContactChoice? = nil
+    var spokenLabel: String {
+        if let contact { return "\(contact.name), \(contact.label)" }
+        if let url = URL(string: title), url.scheme == "https" { return "Meeting on \(url.host ?? "the web")" }
+        return title
+    }
     var id: String { action.id }
 }
 nonisolated struct ActionSelectionNeeded: Error, Sendable {
@@ -21,7 +26,12 @@ nonisolated enum ExecutionResult: Sendable {
     var contacts: ContactDirectory { get }
     var recorder: MeetingRecorder { get }
     var summary: String { get }
+    var isRecording: Bool { get }
     func execute(_ action: ComputerAction) async throws -> ExecutionResult
+}
+
+extension ActionExecuting {
+    var isRecording: Bool { recorder.isRecording }
 }
 
 @MainActor final class ActionRuntime: ActionExecuting {
@@ -48,15 +58,15 @@ nonisolated enum ExecutionResult: Sendable {
             if action.type == .draftMessage {
                 Self.openConversation(recipient.destination)
                 return .review(.init(type: .sendMessage, application: recipient.destination, text: action.text),
-                    "Draft for \(recipient.name):\n\(action.text!)")
+                    "Your draft for \(ActionFeedback.recipient(recipient.name)) is ready. Say ‘send it’ or ‘cancel.’")
             }
             do {
                 try await NativeScripts.run(NativeScripts.message, arguments: [recipient.destination, action.text!])
             } catch {
-                throw AssistantFailure("Messages could not confirm submission to \(recipient.name). Check the conversation before trying again; I won’t resend automatically.")
+                throw AssistantFailure("Messages could not confirm submission to \(ActionFeedback.recipient(recipient.name)). Check the conversation before trying again; I won’t resend automatically.")
             }
             Self.openConversation(recipient.destination)
-            return .completed("Submitted your message to \(recipient.name) in Messages.")
+            return .completed("Submitted your message to \(ActionFeedback.recipient(recipient.name)) in Messages.")
         case .checkWiFi:
             if let url = PermissionManager.settingURLs["Wi-Fi"].flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
             let status = await wifi.currentStatus()

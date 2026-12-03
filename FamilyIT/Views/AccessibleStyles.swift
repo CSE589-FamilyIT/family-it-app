@@ -197,8 +197,8 @@ struct TalkControl: View {
         .buttonStyle(.plain)
         .keyboardShortcut(.space, modifiers: [])
         .accessibilityLabel(assistant.isListening ? "Stop listening" : "Tap to talk")
-        .disabled(assistant.isPreparing || assistant.hasPendingAction)
-        .opacity(assistant.isPreparing || assistant.hasPendingAction ? 0.4 : 1)
+        .disabled(!assistant.canListen)
+        .opacity(!assistant.canListen ? 0.4 : 1)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: assistant.isListening)
     }
 }

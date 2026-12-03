@@ -80,7 +80,7 @@ import SwiftUI
 
     static func needsYou(_ assistant: VoiceAssistantViewModel) -> Bool {
         if !assistant.actionChoices.isEmpty || assistant.hasPendingAction { return true }
-        guard assistant.activity == .idle, let kind = assistant.currentTurn?.kind else { return false }
+        guard !assistant.isPreparing, !assistant.isListening, let kind = assistant.currentTurn?.kind else { return false }
         return kind == .question || kind == .instruction
     }
 
@@ -221,7 +221,7 @@ struct NotchView: View {
             if !assistant.heardText.isEmpty { return String(assistant.heardText.suffix(90)) }
             return overlay.handsFree ? "Press fn again to send" : "Let go of fn to send"
         case .preparing:
-            return assistant.heardText.isEmpty ? "" : "“\(assistant.heardText)”"
+            return assistant.currentTurn?.text ?? ""
         case .error(let message):
             return message
         case .idle, .speaking:
