@@ -71,6 +71,9 @@ import Foundation
         Explicit send/text/tell requests send; draft/write requests only draft. Never invent content.
         create_note: element = title, text = body. start_recording/stop_recording: no fields.
         share_summary: application = requested recipient; uses the real captured visit summary.
+        start_zoom_meeting/mute_zoom_microphone/unmute_zoom_microphone: no fields; controls your own Zoom meeting/microphone only.
+        Start a meeting is NEVER start_recording; recording requires explicit notes or recording intent.
+        Short mute/unmute commands are checked against an active Zoom meeting locally. Never toggle audio or control other participants.
         Use null for irrelevant fields and requiresConfirmation=true for compatibility.
         A request can contain multiple actions. Do not just open Messages when asked to text someone.
         No shell commands, generated scripts, arbitrary clicks, deletion, purchases, installations,
@@ -167,7 +170,7 @@ import Foundation
     }
 
     nonisolated static var schema: String {
-        let types = ["open_application", "focus_application", "open_system_settings", "open_url", "check_wifi", "find_meeting", "send_message", "draft_message", "create_note", "start_recording", "stop_recording", "share_summary"]
+        let types = ["open_application", "focus_application", "open_system_settings", "open_url", "check_wifi", "find_meeting", "send_message", "draft_message", "create_note", "start_recording", "stop_recording", "share_summary", "start_zoom_meeting", "mute_zoom_microphone", "unmute_zoom_microphone"]
         let object: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["reply", "actions"], "properties": [
             "reply": ["type": "string"], "actions": ["type": "array", "maxItems": 8, "items": [
                 "type": "object", "additionalProperties": false, "required": ["type", "application", "element", "text", "requiresConfirmation"],

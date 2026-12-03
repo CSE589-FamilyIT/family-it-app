@@ -17,6 +17,9 @@ nonisolated enum ActionType: String, Codable, Sendable {
     case startRecording = "start_recording"
     case stopRecording = "stop_recording"
     case shareSummary = "share_summary"
+    case startZoomMeeting = "start_zoom_meeting"
+    case muteZoomMicrophone = "mute_zoom_microphone"
+    case unmuteZoomMicrophone = "unmute_zoom_microphone"
 }
 
 nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
@@ -59,7 +62,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .createNote:
             guard application == nil, let element, Self.isSafeText(element, maximum: 120),
                   let text, Self.isSafeText(text, maximum: 5000) else { throw GuidanceError.unsafeAction }
-        case .checkWiFi, .findMeeting, .startRecording, .stopRecording:
+        case .checkWiFi, .findMeeting, .startRecording, .stopRecording, .startZoomMeeting, .muteZoomMicrophone, .unmuteZoomMicrophone:
             guard application == nil, element == nil, text == nil else { throw GuidanceError.unsafeAction }
         case .shareSummary:
             guard let application, Self.isSafeRecipient(application), element == nil, text == nil else { throw GuidanceError.unsafeAction }
@@ -92,6 +95,9 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
     }
     var description: String {
         switch type {
+        case .startZoomMeeting: "Start a Zoom meeting."
+        case .muteZoomMicrophone: "Mute your Zoom microphone."
+        case .unmuteZoomMicrophone: "Unmute your Zoom microphone."
         case .none: "No computer action."
         case .openApplication: "Mamo wants to open \(application ?? "")."
         case .focusApplication: "Mamo wants to bring \(application ?? "") to the front."
@@ -112,6 +118,9 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
     }
     var safeLogDescription: String {
         switch type {
+        case .startZoomMeeting: "Verified a Zoom meeting is active."
+        case .muteZoomMicrophone: "Verified the Zoom microphone is muted."
+        case .unmuteZoomMicrophone: "Verified the Zoom microphone is unmuted."
         case .none: "No computer action."
         case .openApplication: "Requested application opening."
         case .focusApplication: "Brought an application forward."
