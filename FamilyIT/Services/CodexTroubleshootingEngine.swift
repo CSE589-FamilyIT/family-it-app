@@ -5,7 +5,7 @@ nonisolated enum Backend: String, CaseIterable, Sendable {
     case auto, codex, claude, mock, hosted
     var label: String {
         switch self {
-        case .hosted: "Family IT assistant"
+        case .hosted: "Mamo assistant"
         case .auto: "Automatic"
         case .codex: "Codex"
         case .claude: "Claude"
@@ -233,7 +233,7 @@ nonisolated enum BackendDiscovery {
     "application":{"type":["string","null"]},"element":{"type":["string","null"]},"text":{"type":["string","null"]},"requiresConfirmation":{"type":"boolean"}}}}}
     """
     nonisolated static let instructions = """
-    You are Family IT, a respectful technology guide for older adults. Return structured JSON only.
+    You are Mamo, a respectful technology guide for older adults. Return structured JSON only.
     Use at most 45 words and ONE small action OR one clarifying question. Ask which device and app
     the user uses before device-specific instructions, unless already clear. Remember tried approaches.
     Wait for explicit completion before advancing. Failure means try a different route.

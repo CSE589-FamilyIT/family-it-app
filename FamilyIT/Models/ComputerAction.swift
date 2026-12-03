@@ -93,15 +93,15 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
     var description: String {
         switch type {
         case .none: "No computer action."
-        case .openApplication: "Family IT wants to open \(application ?? "")."
-        case .focusApplication: "Family IT wants to bring \(application ?? "") to the front."
-        case .openSettings: "Family IT wants to open \(element ?? "") settings."
-        case .openURL: "Family IT wants to open this link: \(text ?? "")"
-        case .inspect: "Family IT wants to read the focused accessibility label in \(application ?? ""). This stays on your Mac."
-        case .click: "Family IT wants to click “\(element ?? "")” in \(application ?? "")."
-        case .typeText: "Family IT wants to type in the \(application ?? "") search field: “\(text ?? "")”."
-        case .sendMessage: "Family IT wants to send this message to \(application ?? ""): “\(text ?? "")”."
-        case .createNote: "Family IT wants to create a note named “\(element ?? "")” with the text shown here: “\(text ?? "")”."
+        case .openApplication: "Mamo wants to open \(application ?? "")."
+        case .focusApplication: "Mamo wants to bring \(application ?? "") to the front."
+        case .openSettings: "Mamo wants to open \(element ?? "") settings."
+        case .openURL: "Mamo wants to open this link: \(text ?? "")"
+        case .inspect: "Mamo wants to read the focused accessibility label in \(application ?? ""). This stays on your Mac."
+        case .click: "Mamo wants to click “\(element ?? "")” in \(application ?? "")."
+        case .typeText: "Mamo wants to type in the \(application ?? "") search field: “\(text ?? "")”."
+        case .sendMessage: "Mamo wants to send this message to \(application ?? ""): “\(text ?? "")”."
+        case .createNote: "Mamo wants to create a note named “\(element ?? "")” with the text shown here: “\(text ?? "")”."
         case .draftMessage: "Prepare a message to \(application ?? "")."
         case .checkWiFi: "Check the current Wi-Fi connection."
         case .findMeeting: "Open the meeting invitation visible in Safari."
@@ -141,7 +141,7 @@ nonisolated enum GuidanceError: Error, LocalizedError, Equatable {
         case .failed: "The assistant couldn’t respond. Check your connection and sign-in, then try again."
         case .invalidResponse: "The response could not be read safely. Please try again."
         case .unsafeAction: "That computer action is not supported. Tell me what you see so we can try a manual step."
-        case .permission: "Accessibility access is off. Open Permissions to enable Family IT manually."
+        case .permission: "Accessibility access is off. Open Permissions to enable Mamo manually."
         case .targetChanged: "I couldn’t safely find that control. Nothing was changed. Tell me what you see."
         }
     }

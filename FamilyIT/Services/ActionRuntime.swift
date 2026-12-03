@@ -130,13 +130,13 @@ nonisolated enum ExecutionResult: Sendable {
             arguments: ["-e", source, "--"] + arguments, directory: FileManager.default.temporaryDirectory, timeout: 20)
     }
     static func createNote(title: String, text: String) async throws {
-        let folder = UserDefaults.standard.string(forKey: "notesFolder") ?? "Family IT"
+        let folder = UserDefaults.standard.string(forKey: "notesFolder") ?? "Mamo"
         func html(_ value: String) -> String {
             value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
                 .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\n", with: "<br>")
         }
         let body = "<h1>\(html(title))</h1><div>\(html(text))</div>"
-        do { try await run(note, arguments: [title, body, folder.isEmpty ? "Family IT" : folder]) }
+        do { try await run(note, arguments: [title, body, folder.isEmpty ? "Mamo" : folder]) }
         catch { throw AssistantFailure("Notes could not confirm creation. Check Notes and Automation permission before trying again.") }
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first?.activate()
     }

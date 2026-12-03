@@ -21,6 +21,10 @@ struct HomeView: View {
                     .font(.system(size: largerText ? 48 : 42, weight: .medium))
                     .tracking(-1.5)
                     .accessibilityAddTraits(.isHeader)
+                Text("Ask out loud and get it done.")
+                    .font(.system(size: largerText ? 22 : 18))
+                    .foregroundStyle(MamoColors.muted)
+                    .padding(.top, -14)
                 TalkControl()
                 if assistant.activity != .idle {
                     ActivityStatusView(activity: assistant.activity)
@@ -37,7 +41,7 @@ struct HomeView: View {
                 Text("or").font(.system(size: 14))
                 Rectangle().frame(height: 1)
             }
-            .foregroundStyle(FamilyITColors.brand.opacity(0.25))
+            .foregroundStyle(MamoColors.line)
             .frame(maxWidth: 540)
 
             VStack(alignment: .leading, spacing: 18) {
@@ -66,9 +70,9 @@ struct HomeView: View {
                     assistant.requestOpenApplication(named: appQuery)
                 }
             }
-            .foregroundStyle(FamilyITColors.brand)
+            .foregroundStyle(MamoColors.brand)
             .padding(24)
-            .familyGlass(radius: 26, tint: FamilyITColors.brand.opacity(0.04), interactive: false)
+            .mamoGlass(radius: 26, tint: MamoColors.brand.opacity(0.04), interactive: false)
             .frame(maxWidth: 700)
             Spacer(minLength: 20)
         }

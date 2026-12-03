@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Family IT</string>
+	<string>Mamo</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Mamo</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
@@ -37,20 +37,25 @@
 	<string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Family IT uses Apple events to send messages and create notes when you request those actions.</string>
+	<string>Mamo uses Apple events to send messages and create notes when you request those actions.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Family IT looks up people you name so it can send your requested messages. Your address book stays on this Mac.</string>
+	<string>Mamo looks up people you name so it can send your requested messages. Your address book stays on this Mac.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Family IT uses Location permission only to read the connected Wi-Fi network name locally when you ask it to check your connection. Your location is not requested or saved.</string>
+	<string>Mamo uses Location permission only to read the connected Wi-Fi network name locally when you ask it to check your connection. Your location is not requested or saved.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>Family IT checks the connected Wi-Fi network name locally. It does not request or save your coordinates.</string>
+	<string>Mamo checks the connected Wi-Fi network name locally. It does not request or save your coordinates.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Family IT uses the microphone while you choose to talk so it can hear the technology problem you describe. Audio recordings are not saved.</string>
+	<string>Mamo uses the microphone while you choose to talk so it can hear the technology problem you describe. Audio recordings are not saved.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Family IT turns your spoken words into text so it can guide you through technology problems one step at a time.</string>
+	<string>Mamo turns your spoken words into text so it can guide you through technology problems one step at a time.</string>
 </dict>
 </plist>
 

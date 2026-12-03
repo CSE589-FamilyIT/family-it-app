@@ -40,7 +40,7 @@ nonisolated struct CareInvite: Codable, Equatable, Sendable {
     let code: String
     let expiresAt: Date
     var shareText: String {
-        "Join me on Family IT so you can help me with my computer. Install the Family IT caregiver app and enter code \(code)."
+        "Join me on Mamo so you can help me with my computer. Install the Mamo caregiver app and enter code \(code)."
     }
 }
 
@@ -465,7 +465,7 @@ nonisolated private extension String {
     /// Adds an assistant update to the open help request's conversation.
     func postUpdate(_ body: String) async {
         guard isPaired, let id = openAlertId else { return }
-        struct Body: Encodable { let body: String; let author = "assistant"; let authorName = "Family IT" }
+        struct Body: Encodable { let body: String; let author = "assistant"; let authorName = "Mamo" }
         do { _ = try await call("POST", "/alerts/\(id)/replies", body: Body(body: String(body.prefix(2000)))) }
         catch { note(error) }
     }

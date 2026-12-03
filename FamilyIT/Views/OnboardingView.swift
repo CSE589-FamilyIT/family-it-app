@@ -23,7 +23,7 @@ struct OnboardingView: View {
                     Spacer(minLength: 16)
                     screen
                     if let message {
-                        Text(message).font(.callout).foregroundStyle(FamilyITColors.accent)
+                        Text(message).font(.callout).foregroundStyle(MamoColors.accent)
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -41,7 +41,7 @@ struct OnboardingView: View {
     @ViewBuilder private var screen: some View {
         switch flow.step {
         case .welcome:
-            title("Welcome to Family IT")
+            title("Welcome to Mamo")
             paragraph("I help with your computer. Just say or type what you need, like “Open my email” or “Check my Wi-Fi.”")
             primary("Let’s get started") { store.flow.start() }
         case .name:
@@ -51,8 +51,8 @@ struct OnboardingView: View {
             primary("Continue") { store.flow.setName(name) }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
         case .family:
-            title("Is someone in your family helping you set up Family IT?")
-            paragraph("If they connect, they’ll be told when you ask for help, and can see what Family IT did for you.")
+            title("Is someone in your family helping you set up Mamo?")
+            paragraph("If they connect, they’ll be told when you ask for help, and can see what Mamo did for you.")
             VStack(spacing: 12) {
                 choice("Yes, I have a code", symbol: "number", detail: "They gave you a 6-letter code") { store.flow.choose(.haveCode) }
                 choice("No, I’m setting it up myself", symbol: "person.badge.plus", detail: "I’ll give you a code to share with family") { store.flow.choose(.selfSetup) }
@@ -60,7 +60,7 @@ struct OnboardingView: View {
             }
         case .enterCode:
             title("Enter the code from your family")
-            paragraph("They can find it in the Family IT caregiver app under Connect a computer.")
+            paragraph("They can find it in the Mamo caregiver app under Connect a computer.")
             FamilyCodeEntry(initialCode: flow.pendingCode ?? "") { store.flow.familyConnected() }
         case .inviteFamily:
             inviteScreen
@@ -71,15 +71,15 @@ struct OnboardingView: View {
                 Label(talk.listening ? "Stop" : "Start talking", systemImage: talk.listening ? "stop.fill" : "mic.fill")
             }.buttonStyle(PrimaryActionButtonStyle())
             if !talk.heard.isEmpty { Text("I heard: “\(talk.heard)”").font(.title3) }
-            if let error = talk.error { Text(error).font(.callout).foregroundStyle(FamilyITColors.accent).multilineTextAlignment(.center) }
+            if let error = talk.error { Text(error).font(.callout).foregroundStyle(MamoColors.accent).multilineTextAlignment(.center) }
             secondary(talk.heard.isEmpty ? "Skip, I’ll type" : "That’s right, continue") { talk.stop(); store.flow.next() }
         case .aiSetup:
             title("Your assistant")
             if careLink.isPaired {
-                paragraph("You’re connected to family, so the Family IT assistant is ready. It handles requests in your own words.")
+                paragraph("You’re connected to family, so the Mamo assistant is ready. It handles requests in your own words.")
             } else {
                 paragraph("Common requests like opening apps, checking Wi-Fi, and texting family always work on this Mac. Connect to family any time to turn on the full assistant.")
-                if let aiStatus { Text(aiStatus).font(.callout).foregroundStyle(FamilyITColors.muted).textSelection(.enabled) }
+                if let aiStatus { Text(aiStatus).font(.callout).foregroundStyle(MamoColors.muted).textSelection(.enabled) }
             }
             primary("Continue") { store.flow.next() }
         case .tryIt:
@@ -89,7 +89,7 @@ struct OnboardingView: View {
                 secondary("Open Safari") { finish(then: "Open Safari") }
                 secondary("Check my Wi-Fi") { finish(then: "Check if I am connected to Wi-Fi") }
             }
-            Toggle("Start Family IT when I log in", isOn: $startAtLogin).toggleStyle(.switch).font(.title3)
+            Toggle("Start Mamo when I log in", isOn: $startAtLogin).toggleStyle(.switch).font(.title3)
             primary("Finish") { finish(then: nil) }
         case .done:
             EmptyView()
@@ -102,7 +102,7 @@ struct OnboardingView: View {
             Text(invite.code.map(String.init).joined(separator: " "))
                 .font(.system(size: 44, weight: .semibold, design: .monospaced))
                 .textSelection(.enabled).accessibilityLabel("Code \(invite.code.map(String.init).joined(separator: " "))")
-            paragraph("They install the Family IT caregiver app and enter it. It works until \(invite.expiresAt.formatted(date: .abbreviated, time: .omitted)).")
+            paragraph("They install the Mamo caregiver app and enter it. It works until \(invite.expiresAt.formatted(date: .abbreviated, time: .omitted)).")
             HStack(spacing: 10) {
                 secondary("Send in Messages") { share(invite.shareText) }
                 secondary("Copy") {
@@ -113,14 +113,14 @@ struct OnboardingView: View {
             }
             primary("Continue") { store.flow.familyConnected() }
         } else {
-            title("Set up Family IT for \(flow.personName.isEmpty ? "yourself" : flow.personName)")
+            title("Set up Mamo for \(flow.personName.isEmpty ? "yourself" : flow.personName)")
             paragraph("I’ll make a code you can send to a family member. When they enter it, they’ll be connected to this Mac.")
             primary(working ? "Setting up…" : "Make my code") {
                 working = true
                 Task {
                     defer { working = false }
                     do { try await careLink.register(name: flow.personName) }
-                    catch { message = (error as? LocalizedError)?.errorDescription ?? "Couldn’t reach Family IT. Check your internet and try again." }
+                    catch { message = (error as? LocalizedError)?.errorDescription ?? "Couldn’t reach Mamo. Check your internet and try again." }
                 }
             }.disabled(working)
             secondary("Skip for now") { store.flow.choose(.later) }
@@ -135,12 +135,12 @@ struct OnboardingView: View {
                 Button("Back") { talk.stop(); store.flow.back() }.buttonStyle(.borderless)
             }
             Spacer()
-            Text("Step \(flow.progress.current) of \(flow.progress.total)").font(.callout).foregroundStyle(FamilyITColors.muted)
+            Text("Step \(flow.progress.current) of \(flow.progress.total)").font(.callout).foregroundStyle(MamoColors.muted)
             Spacer()
             Button("Skip setup") { talk.stop(); store.flow.finish() }.buttonStyle(.borderless)
                 .help("You can change everything later in Settings")
         }
-        .font(.body.weight(.medium)).foregroundStyle(FamilyITColors.brand)
+        .font(.body.weight(.medium)).foregroundStyle(MamoColors.brand)
         .padding(.horizontal, 24).padding(.vertical, 14)
     }
 
@@ -150,7 +150,7 @@ struct OnboardingView: View {
             .accessibilityAddTraits(.isHeader)
     }
     private func paragraph(_ text: String) -> some View {
-        Text(text).font(.title3).foregroundStyle(FamilyITColors.muted)
+        Text(text).font(.title3).foregroundStyle(MamoColors.muted)
             .multilineTextAlignment(.center).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
     }
     private func primary(_ label: String, action: @escaping () -> Void) -> some View {
@@ -165,23 +165,23 @@ struct OnboardingView: View {
                 Image(systemName: symbol).font(.title2).frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label).font(.title3.weight(.semibold))
-                    Text(detail).font(.callout).foregroundStyle(FamilyITColors.muted)
+                    Text(detail).font(.callout).foregroundStyle(MamoColors.muted)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
             }
             .padding(18).frame(maxWidth: .infinity)
-            .familyGlass(radius: 20, tint: FamilyITColors.brand.opacity(0.04))
+            .mamoGlass(radius: 20, tint: MamoColors.brand.opacity(0.04))
         }
-        .buttonStyle(.plain).foregroundStyle(FamilyITColors.brand)
+        .buttonStyle(.plain).foregroundStyle(MamoColors.brand)
     }
 
     private func announce() {
         let text: String
         switch flow.step {
-        case .welcome: text = "Welcome to Family IT. I help with your computer."
+        case .welcome: text = "Welcome to Mamo. I help with your computer."
         case .name: text = "What should I call you?"
-        case .family: text = "Is someone in your family helping you set up Family IT?"
+        case .family: text = "Is someone in your family helping you set up Mamo?"
         case .enterCode: text = "Enter the code from your family."
         case .inviteFamily: text = "I’ll make a code you can send to your family."
         case .talkTest: text = "Let’s check that I can hear you."
@@ -228,13 +228,13 @@ struct FamilyCodeEntry: View {
             TextField("Code", text: $code)
                 .textFieldStyle(.plain).font(.system(size: 34, weight: .semibold, design: .monospaced))
                 .multilineTextAlignment(.center)
-                .padding(14).familyGlass(radius: 20, interactive: false)
+                .padding(14).mamoGlass(radius: 20, interactive: false)
                 .frame(maxWidth: 320)
                 .onSubmit(connect)
                 .accessibilityLabel("Connection code")
             Button(working ? "Connecting…" : "Connect", action: connect)
                 .buttonStyle(PrimaryActionButtonStyle()).disabled(!valid || working)
-            if let error { Text(error).font(.callout).foregroundStyle(FamilyITColors.accent).multilineTextAlignment(.center) }
+            if let error { Text(error).font(.callout).foregroundStyle(MamoColors.accent).multilineTextAlignment(.center) }
         }
         .onAppear { if code.isEmpty { code = initialCode } }
     }

@@ -15,8 +15,8 @@ import Foundation
 
     func diagnostics() async -> String {
         var lines: [String] = [careLink?.isPaired == true
-            ? "Family IT assistant: ready (connected to family)"
-            : "Family IT assistant: connect to family to turn it on"]
+            ? "Mamo assistant: ready (connected to family)"
+            : "Mamo assistant: connect to family to turn it on"]
         for backend in [Backend.codex, .claude] {
             guard let executable = BackendDiscovery.executable(backend) else {
                 lines.append("\(backend.label): not installed"); continue
@@ -32,7 +32,7 @@ import Foundation
             UserDefaults.standard.string(forKey: "backend") ?? "auto") ?? .auto
         let hostedReady = careLink?.isPaired == true
         if requested == .hosted || (requested == .auto && hostedReady) {
-            guard hostedReady else { throw AssistantFailure("The Family IT assistant needs a family connection. Enter a code in Settings → Family connection.") }
+            guard hostedReady else { throw AssistantFailure("The Mamo assistant needs a family connection. Enter a code in Settings → Family connection.") }
             backendLabel = Backend.hosted.label
             return .hosted
         }
@@ -57,7 +57,7 @@ import Foundation
             return try ActionPlan.decode(await careLink.hostedPlan(request: request, context: context))
         }
         let prompt = """
-        You are Family IT, an action assistant running on a Mac. Return JSON matching the schema.
+        You are Mamo, an action assistant running on a Mac. Return JSON matching the schema.
         Return all requested supported actions, in execution order (maximum 8). Ask a concise question
         only for essential missing information; otherwise execute without step-by-step instructions.
         Supported actions and fields:

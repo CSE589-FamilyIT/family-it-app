@@ -101,6 +101,9 @@ import Combine
         self.runtime = runtime ?? ActionRuntime(planner: planner)
         self.speaksResponses = speaksResponses
         if enableHoverGuide { zoomHoverGuide.start() }
+        if speaksResponses, SpeechSynthesizerService.selectedEngine == .natural {
+            NeuralVoiceService.shared.startIfInstalled()
+        }
         recordingObservation = self.runtime.recorder.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
@@ -519,7 +522,7 @@ extension VoiceAssistantViewModel {
         remainingActions = []; actionChoices = []; pendingAction = nil
         activity = .idle
         guard careLink.isPaired else {
-            currentTurn = AssistantTurn(text: "Family IT isn’t connected to your family yet. Ask them for a connection code, then enter it in Settings under Family connection.", kind: .instruction)
+            currentTurn = AssistantTurn(text: "Mamo isn’t connected to your family yet. Ask them for a connection code, then enter it in Settings under Family connection.", kind: .instruction)
             speak(currentTurn!)
             return
         }
@@ -553,7 +556,7 @@ extension VoiceAssistantViewModel {
         } else {
             let detail = recapDetail()
             let link = careLink
-            Task { await link.raiseAlert(.failedTask, title: "Family IT couldn’t finish a task for \(name)", detail: detail) }
+            Task { await link.raiseAlert(.failedTask, title: "Mamo couldn’t finish a task for \(name)", detail: detail) }
         }
     }
 

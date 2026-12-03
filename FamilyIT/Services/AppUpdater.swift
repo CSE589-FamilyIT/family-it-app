@@ -71,7 +71,7 @@ nonisolated struct AppRelease: Codable, Equatable, Sendable {
     }
 }
 
-/// "Start Family IT when I log in" so help and family updates stay available.
+/// "Start Mamo when I log in" so help and family updates stay available.
 @MainActor enum LoginItem {
     static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
     @discardableResult

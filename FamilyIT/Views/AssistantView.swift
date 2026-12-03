@@ -12,7 +12,7 @@ struct AssistantView: View {
     private var content: some View {
         VStack(spacing: 18) {
             HStack {
-                Text("Take your time.").foregroundStyle(FamilyITColors.muted)
+                Text("Take your time.").foregroundStyle(MamoColors.muted)
                 Spacer()
                 Button(action: assistant.returnHome) {
                     Label("New question", systemImage: "plus")
@@ -22,8 +22,8 @@ struct AssistantView: View {
             CaregiverReplyBanner()
             Spacer(minLength: 12)
             if let turn = assistant.currentTurn {
-                Text(turn.kind == .question ? "FAMILY IT" : "HERE TO HELP")
-                    .font(.system(size: 10, weight: .semibold)).tracking(2).foregroundStyle(FamilyITColors.accent)
+                Text(turn.kind == .question ? "MAMO ASKS" : "HERE TO HELP")
+                    .font(.system(size: 10, weight: .semibold)).tracking(2).foregroundStyle(MamoColors.accent)
                 Text(turn.text)
                     .font(.system(size: largerText ? 38 : 30, weight: .medium))
                     .tracking(-0.5).multilineTextAlignment(.center).lineSpacing(6)
@@ -33,10 +33,10 @@ struct AssistantView: View {
                 if assistant.acceptsWiFiInput { TalkControl(compact: true) }
                 if assistant.isWiFiFlow {
                     Label(assistant.wifi.statusLabel, systemImage: "wifi")
-                        .font(.callout.weight(.medium)).foregroundStyle(FamilyITColors.brand)
+                        .font(.callout.weight(.medium)).foregroundStyle(MamoColors.brand)
                     if !assistant.acceptsWiFiInput {
                         Text("Microphone and text entry are off here. Enter passwords only in System Settings.")
-                            .font(.callout).foregroundStyle(FamilyITColors.muted).multilineTextAlignment(.center)
+                            .font(.callout).foregroundStyle(MamoColors.muted).multilineTextAlignment(.center)
                     }
                     if assistant.wifi.canRetry {
                         Button("Try again", action: assistant.retryWiFi).buttonStyle(PrimaryActionButtonStyle())
@@ -44,8 +44,8 @@ struct AssistantView: View {
                     if assistant.wifiState == .unavailable {
                         Button("Enable connection checks", action: assistant.allowWiFiChecks)
                             .buttonStyle(SecondaryActionButtonStyle())
-                        Text("If access is off, enable Family IT in System Settings → Privacy & Security → Location Services. Then choose Try again and I did it. What does Wi-Fi settings show?")
-                            .font(.callout).foregroundStyle(FamilyITColors.muted)
+                        Text("If access is off, enable Mamo in System Settings → Privacy & Security → Location Services. Then choose Try again and I did it. What does Wi-Fi settings show?")
+                            .font(.callout).foregroundStyle(MamoColors.muted)
                         VStack(spacing: 8) {
                             Button("It says Connected") { assistant.reportWiFi(.connected) }
                             Button("Network is missing") { assistant.reportWiFi(.missingNetwork) }
@@ -58,7 +58,7 @@ struct AssistantView: View {
                     }
                 }
                 if !assistant.heardText.isEmpty {
-                    Text("I heard: \(assistant.heardText)").font(.callout).foregroundStyle(FamilyITColors.muted)
+                    Text("I heard: \(assistant.heardText)").font(.callout).foregroundStyle(MamoColors.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(assistant.actionChoices) { choice in
@@ -72,7 +72,7 @@ struct AssistantView: View {
                 if let action = assistant.pendingAction {
                     VStack(spacing: 16) {
                         Label("YOUR PERMISSION", systemImage: "hand.raised")
-                            .font(.system(size: 10, weight: .semibold)).tracking(1.3).foregroundStyle(FamilyITColors.accent)
+                            .font(.system(size: 10, weight: .semibold)).tracking(1.3).foregroundStyle(MamoColors.accent)
                         Text(action.type == .sendMessage ? "Send this draft?" : action.description)
                             .font(.title3.weight(.medium)).multilineTextAlignment(.center)
                         HStack(spacing: 12) {
@@ -89,7 +89,7 @@ struct AssistantView: View {
                         Label("I did it", systemImage: "checkmark")
                     }
                     .buttonStyle(PrimaryActionButtonStyle()).disabled(assistant.isPreparing)
-                    Text("We’ll wait here until you are done.").font(.callout).foregroundStyle(FamilyITColors.muted)
+                    Text("We’ll wait here until you are done.").font(.callout).foregroundStyle(MamoColors.muted)
                 }
                 if assistant.acceptsWiFiInput {
                 ReplyComposer(text: $assistant.typedReply, placeholder: assistant.isWiFiFlow ? "Network name only — no password" : "Or type your answer",
@@ -130,7 +130,7 @@ struct CaregiverReplyBanner: View {
     var body: some View {
         if let reply = assistant.caregiverReply {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "bubble.left.fill").foregroundStyle(FamilyITColors.accent)
+                Image(systemName: "bubble.left.fill").foregroundStyle(MamoColors.accent)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(reply.authorName ?? "Your family") says").font(.callout.weight(.semibold))
                     Text(reply.body).font(.title3).fixedSize(horizontal: false, vertical: true)
@@ -143,7 +143,7 @@ struct CaregiverReplyBanner: View {
             .accessibilityElement(children: .combine)
         } else if assistant.isWaitingForFamily {
             Label("Your family has been told. Their reply will show here.", systemImage: "person.2")
-                .font(.callout).foregroundStyle(FamilyITColors.muted)
+                .font(.callout).foregroundStyle(MamoColors.muted)
         }
     }
 }

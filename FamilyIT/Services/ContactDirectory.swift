@@ -32,7 +32,7 @@ nonisolated struct ContactSelectionNeeded: Error, Sendable {
         if status == .notDetermined {
             guard try await CNContactStore().requestAccess(for: .contacts) else { throw AssistantFailure("Allow Contacts access to find people by name.") }
         } else if status == .denied || status == .restricted {
-            throw AssistantFailure("Contacts access is off. Enable Family IT in Privacy & Security → Contacts, or provide the recipient’s address.")
+            throw AssistantFailure("Contacts access is off. Enable Mamo in Privacy & Security → Contacts, or provide the recipient’s address.")
         }
         guard !loaded else { return }
         choices = try await Task.detached { try Self.fetch() }.value
@@ -55,7 +55,7 @@ nonisolated struct ContactSelectionNeeded: Error, Sendable {
         let matches = Self.matches(query: query, choices: choices)
         if matches.count == 1 { return matches[0] }
         if !matches.isEmpty { throw ContactSelectionNeeded(query: query, choices: matches) }
-        throw AssistantFailure("I couldn’t find “\(query)” in the contacts shared with Family IT. Choose a contact alias in Settings or give the full name.")
+        throw AssistantFailure("I couldn’t find “\(query)” in the contacts shared with Mamo. Choose a contact alias in Settings or give the full name.")
     }
 
     func saveAlias(_ alias: String, choice: ContactChoice) {

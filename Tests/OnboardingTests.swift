@@ -84,7 +84,7 @@ import Testing
     planner.careLink = link
     let plan = try await planner.plan("I want to write something down", context: "Completed: open_application")
     #expect(plan.actions.map(\.type) == [.openApplication])
-    #expect(planner.backendLabel == "Family IT assistant")
+    #expect(planner.backendLabel == "Mamo assistant")
     let body = try #require(server.bodies("/assist/plan").first)
     #expect(body["request"] as? String == "I want to write something down")
     #expect(body["context"] as? String == "Completed: open_application")
