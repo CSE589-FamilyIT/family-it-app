@@ -27,12 +27,27 @@ nonisolated struct ZoomWindow: Equatable, Sendable {
     }
 }
 
+nonisolated enum ZoomInspectionIssue: String, Error, Sendable {
+    case multipleProcesses, windowsUnavailable, nodeUnavailable, nodeLimit, depthLimit, timedOut
+
+    var message: String {
+        switch self {
+        case .multipleProcesses: "More than one copy of Zoom is running. Quit the extra copy, then ask again."
+        case .windowsUnavailable: "Zoom isn’t sharing its windows yet. Wait a moment and ask again."
+        case .nodeUnavailable: "Zoom’s controls changed or didn’t respond while I was reading them. Wait a moment and ask again."
+        case .nodeLimit, .depthLimit: "Zoom’s control layout is too large to read safely. Close extra Zoom panels and ask again."
+        case .timedOut: "Zoom took too long to share its controls. Wait a moment and ask again."
+        }
+    }
+}
+
 nonisolated struct ZoomSnapshot: Equatable, Sendable {
     var running = true
     var trusted = true
     var complete = true
     var windows: [ZoomWindow] = []
     var unmuteBlocked = false
+    var inspectionIssue: ZoomInspectionIssue? = nil
 
     func canPress(_ control: ZoomControl, in window: ZoomWindow) -> Bool {
         guard trusted, complete, windows.filter(\.active).count <= 1,
@@ -67,12 +82,15 @@ nonisolated struct ZoomSnapshot: Equatable, Sendable {
     private let accessibility: any ZoomAccessibility
     private let pause: () async throws -> Void
     private let attempts: Int
+    private let now: () -> TimeInterval
     private var busy = false
 
     init(accessibility: (any ZoomAccessibility)? = nil, attempts: Int = 32,
+         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          pause: @escaping () async throws -> Void = { try await Task.sleep(for: .milliseconds(250)) }) {
         self.accessibility = accessibility ?? NativeZoomAccessibility()
         self.attempts = attempts
+        self.now = now
         self.pause = pause
     }
 
@@ -106,13 +124,15 @@ nonisolated struct ZoomSnapshot: Equatable, Sendable {
             throw AssistantFailure("Accessibility access is off. Enable Mamo in Settings → Permissions, then ask again.")
         }
         guard state.complete else {
-            throw AssistantFailure("I couldn’t read Zoom’s controls safely. Bring the meeting window forward and ask again.")
+            throw AssistantFailure(state.inspectionIssue?.message ?? "I couldn’t fully read Zoom’s controls. Wait a moment and ask again.")
         }
         return state
     }
 
     private func wait(until predicate: (ZoomSnapshot) -> Bool) async throws -> ZoomSnapshot {
+        let deadline = now() + 8
         for _ in 0..<attempts {
+            if now() >= deadline { break }
             let state = try read()
             if predicate(state) { return state }
             if state.windows.contains(where: { $0.controls.contains { $0.kind == .signIn } }) {
@@ -217,51 +237,30 @@ nonisolated struct ZoomSnapshot: Equatable, Sendable {
         guard AXIsProcessTrusted() else { return .init(trusted: false) }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "us.zoom.xos")
         guard !apps.isEmpty else { return .init(running: false) }
-        guard apps.count == 1, let app = apps.first else { return .init(complete: false) }
-        let root = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(root, 0.05)
-        guard let windows = value(root, kAXWindowsAttribute) as? [AXUIElement] else { return .init(complete: false) }
-        var result = ZoomSnapshot()
-        var budget = 800
-        let deadline = Date().addingTimeInterval(1)
-        for window in windows {
-            let id = "\(app.processIdentifier):\(CFHash(window))"
-            let identifier = string(window, kAXIdentifierAttribute)
-            var entry = ZoomWindow(id: id, isMeetingWindow: identifier == "zm.meeting.window.main")
-            var previewEvidence = false
-            var visited = Set<CFHashCode>()
-            func visit(_ element: AXUIElement, depth: Int, toolbar: Bool) {
-                guard !Task.isCancelled, budget > 0, Date() < deadline, depth < 24 else { result.complete = false; return }
-                guard visited.insert(CFHash(element)).inserted else { return }
-                budget -= 1
-                let role = string(element, kAXRoleAttribute)
-                let elementID = string(element, kAXIdentifierAttribute)
-                let inToolbar = toolbar || role == kAXToolbarRole || elementID.contains("controlbar")
-                let labels = [string(element, kAXTitleAttribute), string(element, kAXDescriptionAttribute), string(element, kAXHelpAttribute)]
-                if role == kAXCheckBoxRole, labels.contains(where: {
-                    ["always show this preview when joining", "always show video preview dialog"].contains($0.lowercased())
-                }) { previewEvidence = true }
-                if labels.contains(where: { $0.lowercased().contains("host is not allowing") || $0.lowercased().contains("host has disabled") && $0.lowercased().contains("unmute") }) {
-                    result.unmuteBlocked = true
-                }
-                if role == kAXButtonRole,
-                   let kind = Self.kind(labels: labels, identifier: elementID, meeting: entry.isMeetingWindow, toolbar: inToolbar) {
-                    let controlID = "\(id):\(CFHash(element))"
-                    let enabled = (value(element, kAXEnabledAttribute) as? Bool) == true
-                    entry.controls.append(.init(id: controlID, kind: kind, enabled: enabled))
-                    handles[controlID] = element
-                }
-                if let children = value(element, kAXChildrenAttribute) as? [AXUIElement] {
-                    for child in children { visit(child, depth: depth + 1, toolbar: inToolbar) }
-                }
-            }
-            visit(window, depth: 0, toolbar: false)
-            // A generic Start button elsewhere in a live meeting must not become
-            // authorization to start a meeting. Require the known preview setting.
-            if !previewEvidence { entry.controls.removeAll { $0.kind == .startMeeting } }
-            result.windows.append(entry)
+        guard apps.count == 1, let app = apps.first else {
+            return .init(complete: false, inspectionIssue: .multipleProcesses)
         }
-        return result
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 0.2)
+        guard let windows = value(root, kAXWindowsAttribute) as? [AXUIElement] else {
+            return .init(complete: false, inspectionIssue: .windowsUnavailable)
+        }
+        let roots = windows.map { ZoomAXReference(element: $0) }
+        let scanner = ZoomTreeScanner<ZoomAXReference>()
+        let scan = scanner.scan(roots: roots, id: { "\(app.processIdentifier):\(CFHash($0.element))" }) { reference in
+            let attributes = try self.attributes(reference.element)
+            return ZoomAXNode(role: attributes[kAXRoleAttribute] as? String ?? "",
+                identifier: attributes[kAXIdentifierAttribute] as? String ?? "",
+                labels: [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute].compactMap { attributes[$0] as? String },
+                enabled: attributes[kAXEnabledAttribute] as? Bool == true,
+                children: (attributes[kAXChildrenAttribute] as? [AXUIElement] ?? []).map { ZoomAXReference(element: $0) })
+        }
+        handles = scan.handles.mapValues(\.element)
+        if let issue = scan.snapshot.inspectionIssue {
+            // Local diagnostics contain counts and failure categories, never screen text.
+            print("Mamo Zoom inspection: \(issue.rawValue), nodes=\(scan.nodesRead)")
+        }
+        return scan.snapshot
     }
 
     func press(_ control: ZoomControl, in window: ZoomWindow) throws {
@@ -284,10 +283,10 @@ nonisolated struct ZoomSnapshot: Equatable, Sendable {
         if meeting, names.contains(where: { ["start", "start meeting"].contains($0) }) { return .startMeeting }
         guard meeting else { return nil }
         if names.contains(where: { ["end", "leave", "end meeting", "leave meeting"].contains($0) }) { return .leaveMeeting }
-        guard identifier == "Audio" || toolbar else { return nil }
+        guard identifier.lowercased() == "audio" || toolbar else { return nil }
         if names.contains(where: { ["join audio", "join audio by computer", "join with computer audio"].contains($0) }) { return .joinAudio }
-        if names.contains("unmute") || names.contains("audio, turn on, currently muted") { return .unmute }
-        if names.contains("mute") || names.contains("audio, turn off, currently unmuted") { return .mute }
+        if names.contains("unmute") || names.contains("unmute my audio") || names.contains("audio, turn on, currently muted") { return .unmute }
+        if names.contains("mute") || names.contains("mute my audio") || names.contains("audio, turn off, currently unmuted") { return .mute }
         return nil
     }
 
@@ -296,7 +295,119 @@ nonisolated struct ZoomSnapshot: Equatable, Sendable {
         guard AXUIElementCopyAttributeValue(element, key as CFString, &output) == .success else { return nil }
         return output
     }
-    private func string(_ element: AXUIElement, _ key: String) -> String {
-        (value(element, key) as? String) ?? ""
+    private func attributes(_ element: AXUIElement) throws -> [String: Any] {
+        // AX timeouts are per object, not inherited from the application root.
+        AXUIElementSetMessagingTimeout(element, 0.2)
+        let keys = [kAXRoleAttribute, kAXIdentifierAttribute, kAXTitleAttribute,
+                    kAXDescriptionAttribute, kAXHelpAttribute, kAXEnabledAttribute, kAXChildrenAttribute]
+        var values: CFArray?
+        // One IPC per node instead of seven synchronous round trips to Zoom.
+        let error = AXUIElementCopyMultipleAttributeValues(element, keys as CFArray, [], &values)
+        guard error == .success, let values = values as? [Any], values.count == keys.count else {
+            throw ZoomInspectionIssue.nodeUnavailable
+        }
+        return try Self.decodeAttributes(keys: keys, values: values)
+    }
+
+    static func decodeAttributes(keys: [String], values: [Any]) throws -> [String: Any] {
+        guard keys.count == values.count else { throw ZoomInspectionIssue.nodeUnavailable }
+        var result: [String: Any] = [:]
+        for (key, value) in zip(keys, values) {
+            if CFGetTypeID(value as CFTypeRef) == AXValueGetTypeID() {
+                let axValue = unsafeBitCast(value as CFTypeRef, to: AXValue.self)
+                if AXValueGetType(axValue) == .axError {
+                    var attributeError = AXError.success
+                    guard AXValueGetValue(axValue, .axError, &attributeError),
+                          Self.isAbsentAttribute(attributeError) else { throw ZoomInspectionIssue.nodeUnavailable }
+                    continue
+                }
+            }
+            if CFGetTypeID(value as CFTypeRef) != CFNullGetTypeID() { result[key] = value }
+        }
+        return result
+    }
+
+    nonisolated static func isAbsentAttribute(_ error: AXError) -> Bool {
+        error == .attributeUnsupported || error == .noValue
+    }
+}
+
+/// Hash equality alone is not enough: two different AX elements may share a hash.
+private struct ZoomAXReference: Hashable {
+    let element: AXUIElement
+    static func == (lhs: Self, rhs: Self) -> Bool { CFEqual(lhs.element, rhs.element) }
+    func hash(into hasher: inout Hasher) { hasher.combine(CFHash(element)) }
+}
+
+/// Shared scanner used by the native adapter and fixture tests of real Zoom layouts.
+nonisolated struct ZoomAXNode<Node> {
+    var role: String
+    var identifier = ""
+    var labels: [String] = []
+    var enabled = false
+    var children: [Node] = []
+}
+
+struct ZoomTreeScanner<Node: Hashable> {
+    var maxNodes = 800
+    var maxDepth = 24
+    var timeout: TimeInterval = 3
+    var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+
+    func scan(roots: [Node], id: (Node) -> String, read: (Node) throws -> ZoomAXNode<Node>)
+        -> (snapshot: ZoomSnapshot, handles: [String: Node], nodesRead: Int) {
+        var state = ZoomSnapshot()
+        var handles: [String: Node] = [:]
+        var nodesRead = 0
+        let deadline = now() + timeout
+        func fail(_ issue: ZoomInspectionIssue) {
+            state.complete = false
+            if state.inspectionIssue == nil { state.inspectionIssue = issue }
+        }
+        for root in roots {
+            guard state.complete else { break }
+            var window = ZoomWindow(id: id(root))
+            var previewEvidence = false
+            var visited = Set<Node>()
+            func visit(_ node: Node, depth: Int, toolbar: Bool) {
+                guard state.complete else { return }
+                guard !visited.contains(node) else { return }
+                if Task.isCancelled { fail(.nodeUnavailable); return }
+                if nodesRead >= maxNodes { fail(.nodeLimit); return }
+                if now() >= deadline { fail(.timedOut); return }
+                if depth >= maxDepth { fail(.depthLimit); return }
+                visited.insert(node)
+                let data: ZoomAXNode<Node>
+                do { data = try read(node) } catch { fail(.nodeUnavailable); return }
+                nodesRead += 1
+                // Include the final read in the budget even if this is a leaf.
+                if now() >= deadline { fail(.timedOut); return }
+                if depth == 0 { window.isMeetingWindow = data.identifier == "zm.meeting.window.main" }
+                let inToolbar = toolbar || data.role == kAXToolbarRole || data.identifier.contains("controlbar")
+                let labels = data.labels.map { $0.lowercased() }
+                if data.role == kAXCheckBoxRole, labels.contains(where: {
+                    ["always show this preview when joining", "always show video preview dialog"].contains($0)
+                }) { previewEvidence = true }
+                if labels.contains(where: { $0.contains("host is not allowing") || $0.contains("host has disabled") && $0.contains("unmute") }) {
+                    state.unmuteBlocked = true
+                }
+                if data.role == kAXButtonRole,
+                   let kind = NativeZoomAccessibility.kind(labels: data.labels, identifier: data.identifier,
+                        meeting: window.isMeetingWindow, toolbar: inToolbar) {
+                    let controlID = "\(window.id):\(id(node))"
+                    window.controls.append(.init(id: controlID, kind: kind, enabled: data.enabled))
+                    handles[controlID] = node
+                }
+                for child in data.children {
+                    visit(child, depth: depth + 1, toolbar: inToolbar)
+                    if !state.complete { break }
+                }
+            }
+            visit(root, depth: 0, toolbar: false)
+            if !previewEvidence { window.controls.removeAll { $0.kind == .startMeeting } }
+            state.windows.append(window)
+        }
+        if !state.complete { handles = [:] }
+        return (state, handles, nodesRead)
     }
 }

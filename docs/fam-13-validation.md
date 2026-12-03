@@ -19,15 +19,22 @@ an explicit recording/notes request. Starting Zoom never starts notes capture.
 
 The adapter uses Accessibility and Zoom's `us.zoom.xos` process, without generated
 scripts, keyboard toggles, coordinates, credentials, or captured screen images.
-Each inspection is bounded to 800 nodes, depth 24, and one second with a 50 ms AX
-messaging timeout. Incomplete inspection cannot authorize an action. Verification
-polls at most 32 times, 250 ms apart, plus bounded inspection time.
+Each inspection is bounded to 800 nodes, depth 24, and three seconds. Attributes
+are fetched in one batch per node, with a 200 ms AX messaging timeout set on each
+object (the timeout is not inherited from the application root). Incomplete
+inspection cannot authorize an action or retain pressable handles. Verification
+polls at most 32 times, 250 ms apart, with an overall eight-second polling deadline
+plus the final bounded inspection. Failure messages distinguish an unresponsive
+window, a changed control, traversal limits, multiple app copies, and a timeout;
+they do not assume the problem is window focus.
 
 The initial English desktop layout was inspected on the user's installed Zoom:
 Home exposes “Start new meeting”; the preview exposes “Start,” window identifier
 `zm.meeting.window.main`, and self-audio identifier `Audio` with its current mute
-state. The preview is not treated as an active call. Live in-call controls still
-need the acceptance checks below; unrecognized versions/layouts fail explicitly.
+state. Subsequent in-call inspection confirmed lowercase `audio`, “Mute my audio,”
+and the `leave`/“End” control. The preview is not treated as an active call.
+Unknown versions/layouts fail explicitly; executing against a live call still
+requires the acceptance checks below.
 
 The service handles home → preview → meeting, home → meeting, and an already open
 preview. An active meeting is not started again. Mute/unmute sets a requested
@@ -51,7 +58,10 @@ Tests inject an Accessibility adapter and verify routing, strict decoding,
 start transitions, replacement preview windows, state-setting microphone
 behavior, permissions, ambiguity, host restrictions, cancellation, stale-control
 revalidation, timeout without retries, and FAM-27 spoken coordinator integration.
-No automated test launches a meeting or changes an actual microphone.
+Scanner-level regressions cover the observed home/preview/in-call layouts,
+cycles, reads exceeding the old one-second budget, limits discarding all handles,
+and optional missing attributes versus actual AX read failures. No automated test
+launches a meeting or changes an actual microphone.
 
 Native smoke observations: “Please don't start a Zoom meeting” produced the
 no-action reply. “Mute me” with Zoom at Home produced the Accessibility-denied

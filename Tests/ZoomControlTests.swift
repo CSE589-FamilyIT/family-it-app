@@ -1,4 +1,5 @@
 import Foundation
+import ApplicationServices
 import Testing
 @testable import FamilyITCore
 
@@ -285,4 +286,144 @@ private func zoomMeeting(muted: Bool = false, id: String = "meeting", connected:
     let muted = zoomMeeting(muted: true)
     let unmute = try #require(muted.controls.first)
     #expect(!ZoomSnapshot(windows: [muted], unmuteBlocked: true).canPress(unmute, in: muted))
+}
+
+// These fixtures exercise the production tree scanner, not a prebuilt snapshot.
+private func liveZoomMeetingFixture(muted: Bool = false) -> [String: ZoomAXNode<String>] {
+    [
+        "window": .init(role: "AXWindow", identifier: "zm.meeting.window.main", children: ["video", "audio", "leave"]),
+        "video": .init(role: "AXGroup", children: ["name"]),
+        "name": .init(role: "AXStaticText", labels: ["Test person"]),
+        "audio": .init(role: "AXButton", identifier: "audio", labels: [muted ? "Unmute my audio" : "Mute my audio", "Noise removal is on. Mute my audio (⇧⌘A)"], enabled: true),
+        "leave": .init(role: "AXButton", identifier: "leave", labels: ["End", "End (⌘W)"], enabled: true)
+    ]
+}
+
+@Test @MainActor func zoomScannerRecognizesObservedLiveAudioAndPreservesPreviewDistinction() throws {
+    for muted in [false, true] {
+        let fixture = liveZoomMeetingFixture(muted: muted)
+        let scan = ZoomTreeScanner<String>().scan(roots: ["window"], id: { $0 }, read: { fixture[$0]! })
+        #expect(scan.snapshot.complete)
+        #expect(scan.snapshot.windows.first?.active == true)
+        #expect(scan.snapshot.windows.first?.controls.first?.kind == (muted ? .unmute : .mute))
+        #expect(scan.handles.count == 2)
+    }
+    var preview = liveZoomMeetingFixture()
+    preview["window"]?.children = ["audio", "start", "preview-setting"]
+    preview["audio"]?.identifier = "Audio"
+    preview["audio"]?.labels = ["Audio, turn off, currently unmuted", "Mute"]
+    preview["start"] = .init(role: "AXButton", labels: ["Start"], enabled: true)
+    preview["preview-setting"] = .init(role: "AXCheckBox", labels: ["Always show this preview when joining"])
+    let scan = ZoomTreeScanner<String>().scan(roots: ["window"], id: { $0 }, read: { preview[$0]! })
+    #expect(scan.snapshot.windows.first?.preview == true)
+    #expect(scan.snapshot.windows.first?.active == false)
+    preview["window"]?.children = ["audio", "start"]
+    let unknown = ZoomTreeScanner<String>().scan(roots: ["window"], id: { $0 }, read: { preview[$0]! })
+    #expect(unknown.snapshot.windows.first?.preview == false) // A generic Start is not enough.
+}
+
+@Test @MainActor func zoomScannerReadsAllWindowsAndDoesNotStopAtFirstRecognizedControl() throws {
+    var fixture = liveZoomMeetingFixture()
+    fixture["home"] = .init(role: "AXWindow", children: ["new"])
+    fixture["new"] = .init(role: "AXButton", labels: ["Start new meeting"], enabled: true)
+    fixture["promo"] = .init(role: "AXWindow", children: ["ai"])
+    fixture["ai"] = .init(role: "AXButton", labels: ["Start Zoom AI"], enabled: true)
+    fixture["window"]?.children.append("participants")
+    fixture["participants"] = .init(role: "AXButton", identifier: "participant-row", labels: ["Mute"], enabled: true)
+    let scan = ZoomTreeScanner<String>().scan(roots: ["home", "promo", "window"], id: { $0 }, read: { fixture[$0]! })
+    #expect(scan.snapshot.complete)
+    #expect(scan.snapshot.windows.filter(\.active).count == 1)
+    let muteControls = scan.snapshot.windows.flatMap(\.controls).filter { $0.kind == .mute }
+    #expect(muteControls.count == 1)
+    let home = try #require(scan.snapshot.windows.first)
+    let new = try #require(home.controls.first)
+    #expect(!scan.snapshot.canPress(new, in: home)) // Background Home cannot start a second call.
+}
+
+@Test @MainActor func zoomScannerReportsEveryBudgetFailureAndDiscardsHandles() {
+    let fixture = liveZoomMeetingFixture()
+    var clock: TimeInterval = 0
+    var scanner = ZoomTreeScanner<String>(now: { clock })
+    scanner.timeout = 3
+    // Five batch reads costing 0.25 s each succeed; the old one-second scan failed.
+    let success = scanner.scan(roots: ["window"], id: { $0 }) { node in
+        clock += 0.25
+        return fixture[node]!
+    }
+    #expect(success.snapshot.complete)
+    #expect(success.snapshot.windows.first?.active == true)
+    clock = 0
+    let timeout = scanner.scan(roots: ["window"], id: { $0 }) { node in
+        clock += 1
+        return fixture[node]!
+    }
+    #expect(timeout.snapshot.inspectionIssue == .timedOut)
+    #expect(timeout.handles.isEmpty)
+    scanner.maxNodes = 2; clock = 0
+    let nodes = scanner.scan(roots: ["window"], id: { $0 }, read: { fixture[$0]! })
+    #expect(nodes.snapshot.inspectionIssue == .nodeLimit)
+    #expect(nodes.handles.isEmpty)
+    scanner.maxNodes = 800; scanner.maxDepth = 1
+    let depth = scanner.scan(roots: ["window"], id: { $0 }, read: { fixture[$0]! })
+    #expect(depth.snapshot.inspectionIssue == .depthLimit)
+    #expect(depth.handles.isEmpty)
+    scanner.maxDepth = 24
+    let failure = scanner.scan(roots: ["window"], id: { $0 }) { node in
+        if node == "leave" { throw ZoomInspectionIssue.nodeUnavailable }
+        return fixture[node]!
+    }
+    #expect(failure.snapshot.inspectionIssue == .nodeUnavailable)
+    #expect(!failure.snapshot.complete)
+    #expect(failure.handles.isEmpty)
+}
+
+@Test @MainActor func zoomScannerHandlesCyclesAndChecksTimeAfterLastRead() {
+    var fixture = liveZoomMeetingFixture()
+    fixture["video"]?.children.append("window")
+    let cyclic = ZoomTreeScanner<String>().scan(roots: ["window"], id: { $0 }, read: { fixture[$0]! })
+    #expect(cyclic.snapshot.complete)
+    #expect(cyclic.nodesRead == 5)
+    var time: TimeInterval = 0
+    let scanner = ZoomTreeScanner<String>(timeout: 3, now: { time })
+    let leaf = scanner.scan(roots: ["leaf"], id: { $0 }) { _ in
+        time = 4
+        return ZoomAXNode<String>(role: "AXWindow")
+    }
+    #expect(leaf.snapshot.inspectionIssue == .timedOut)
+}
+
+@Test @MainActor func zoomInspectionFailureExplainsCauseWithoutBlamingForeground() async throws {
+    let ax = FakeZoomAccessibility([zoomHome()])
+    ax.state.complete = false; ax.state.inspectionIssue = .timedOut
+    do {
+        _ = try await ax.service().execute(.startZoomMeeting)
+        Issue.record("Incomplete scan must fail")
+    } catch let failure as AssistantFailure {
+        #expect(failure.message.contains("too long"))
+        #expect(!failure.message.contains("forward"))
+    }
+    #expect(ax.presses.isEmpty)
+}
+
+@Test @MainActor func zoomVerificationHasAnOverallDeadline() async throws {
+    let ax = FakeZoomAccessibility([zoomMeeting()]); ax.ignorePress = true
+    var time: TimeInterval = 0
+    let service = ZoomControlService(accessibility: ax, attempts: 32, now: { time }, pause: { time += 4 })
+    await #expect(throws: AssistantFailure.self) { try await service.execute(.muteZoomMicrophone) }
+    #expect(ax.presses == [.mute])
+    #expect(ax.reads == 3) // Initial read plus two polls, not 32 slow scans.
+}
+
+@Test @MainActor func zoomBatchAttributeDecodingDistinguishesAbsentAttributesFromReadFailures() throws {
+    var absent = AXError.attributeUnsupported
+    var unavailable = AXError.cannotComplete
+    let absentValue = try #require(AXValueCreate(.axError, &absent))
+    let unavailableValue = try #require(AXValueCreate(.axError, &unavailable))
+    let decoded = try NativeZoomAccessibility.decodeAttributes(keys: ["AXRole", "AXHelp", "AXTitle"], values: ["AXButton", absentValue, kCFNull as Any])
+    #expect(decoded["AXRole"] as? String == "AXButton")
+    #expect(decoded["AXHelp"] == nil)
+    #expect(decoded["AXTitle"] == nil)
+    #expect(throws: ZoomInspectionIssue.nodeUnavailable) {
+        try NativeZoomAccessibility.decodeAttributes(keys: ["AXChildren"], values: [unavailableValue])
+    }
 }
