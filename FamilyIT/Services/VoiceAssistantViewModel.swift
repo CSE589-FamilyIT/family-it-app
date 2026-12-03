@@ -48,9 +48,16 @@ import Combine
     var acceptsWiFiInput: Bool { !isWiFiFlow || wifiState == .askingForNetworkName }
     // The archived presentation build owns the fixed flow; this build accepts general requests.
     var isTelehealthDemo: Bool { screen == .telehealthDemo }
+    let careLink: CareLink
+    /// Safe recap of this session (since the last "New question"), sent with help requests.
+    private var sessionSteps: [String] = []
+    private var sessionFailures = 0
+    private var sessionHelpPresses = 0
+    private var sessionRequest: String?
     var telehealthDemoResultDetail: String? { demoActionDetail ?? telehealthDemo.resultDetail }
 
     private func refreshWiFi() {
+        if wifi.state != wifiState { recordWiFiOutcome(wifi.state) }
         wifiState = wifi.state
         currentTurn = wifi.turn
         backendLabel = "On your Mac"
@@ -81,8 +88,9 @@ import Combine
     func confirmWiFiName() { wifi.confirmObservedNetwork(); refreshWiFi(); speak(wifi.turn) }
     func reportWiFi(_ observation: WiFiFlow.Observation) { wifi.report(observation); refreshWiFi(); speak(wifi.turn) }
 
-    init(engine: TroubleshootingEngine = CodexTroubleshootingEngine(), planner: any ActionPlanning = ActionPlanner(), runtime: (any ActionExecuting)? = nil, speaksResponses: Bool = true, enableHoverGuide: Bool = true) {
+    init(engine: TroubleshootingEngine = CodexTroubleshootingEngine(), planner: any ActionPlanning = ActionPlanner(), runtime: (any ActionExecuting)? = nil, speaksResponses: Bool = true, enableHoverGuide: Bool = true, careLink: CareLink? = nil) {
         self.engine = engine
+        self.careLink = careLink ?? CareLink()
         self.planner = planner
         self.runtime = runtime ?? ActionRuntime(planner: planner)
         self.speaksResponses = speaksResponses
@@ -93,7 +101,18 @@ import Combine
         recordingObservation = self.runtime.recorder.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        careObservation = self.careLink.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        let status = wifiStatus
+        self.careLink.wifiName = { await status.currentStatus().networkName }
+        self.careLink.onCaregiverReply = { [weak self] reply in
+            guard let self else { return }
+            speak(AssistantTurn(text: "Message from \(reply.authorName ?? "your family"): \(reply.body)", kind: .reassurance))
+        }
+        self.careLink.start()
     }
+    private var careObservation: AnyCancellable?
     var isListening: Bool { activity == .listening }
     var isPreparing: Bool { activity == .preparing }
     var hasPendingAction: Bool { pendingAction != nil }
@@ -107,6 +126,8 @@ import Combine
         sourceRequest = cleaned
         typedProblem = ""; typedReply = ""; heardText = cleaned
         screen = .assistant; canRetry = false
+        if CareTriggers.isFamilyHelpRequest(cleaned) { askFamilyForHelp(); return }
+        if sessionRequest == nil { sessionRequest = cleaned }
         let started = Date()
         if let local = ActionRouter.route(cleaned) {
             timings.append("Local routing: \(Int(Date().timeIntervalSince(started) * 1000)) ms")
@@ -133,7 +154,7 @@ import Combine
                 backendLabel = planner.backendLabel
                 timings.append("AI planning: \(Int(Date().timeIntervalSince(started) * 1000)) ms")
                 runPlan(plan)
-            } catch { if token == ticket, !Task.isCancelled { show(error) } }
+            } catch { if token == ticket, !Task.isCancelled { show(error); reportFailure(error) } }
         }
     }
     private func runPlan(_ plan: ActionPlan) {
@@ -154,7 +175,7 @@ import Combine
                 recentContext.append("User: \(sourceRequest)\nAssistant: \(plan.reply)")
                 speak(currentTurn!)
             } else { executeRemaining() }
-        } catch { show(error) }
+        } catch { show(error); reportFailure(error) }
     }
     private func executeRemaining() {
         activity = .preparing
@@ -163,6 +184,8 @@ import Combine
         task = Task { [weak self] in
             guard let self else { return }
             var results: [String] = []
+            var done: [ComputerAction] = []
+            defer { if !done.isEmpty { recordCompleted(done) } }
             do {
                 while let action = remainingActions.first {
                     try Task.checkCancellation()
@@ -174,6 +197,7 @@ import Combine
                     case .completed(let text):
                         remainingActions.removeFirst()
                         actionLog.append(action.safeLogDescription)
+                        done.append(action)
                         results.append(text)
                         // Never send contact addresses, Wi-Fi status, or screen content back to the planner.
                         recentContext.append("Completed: \(action.type.rawValue)")
@@ -196,7 +220,7 @@ import Combine
             } catch {
                 guard token == ticket, !Task.isCancelled else { return }
                 remainingActions = [] // Never automatically retry a possibly submitted message/note.
-                show(error)
+                show(error); reportFailure(error)
             }
         }
     }
@@ -285,6 +309,7 @@ import Combine
         request { [engine] in try await engine.advance(with: nil) }
     }
     func needsMoreHelp(context: String? = nil) {
+        if context == nil { noteHelpPress() }
         if isWiFiFlow { stop(); wifi.moreHelp(); refreshWiFi(); speak(wifi.turn); return }
         begin(problem: context ?? "I need help with my previous request. Explain what I can try.")
     }
@@ -305,6 +330,7 @@ import Combine
         pendingAction = nil; currentTurn = nil; typedProblem = ""; typedReply = ""; heardText = ""
         backendLabel = ""; actionLog = []; retryOperation = nil; canRetry = false
         remainingActions = []; actionChoices = []; recentContext = []
+        sessionSteps = []; sessionFailures = 0; sessionHelpPresses = 0; sessionRequest = nil
         activity = .idle; screen = .home
     }
     func propose(_ action: ComputerAction) {
@@ -349,6 +375,7 @@ import Combine
                 let result = try await executor.execute(action)
                 guard !Task.isCancelled, currentTicket == ticket else { return }
                 actionLog.append(action.safeLogDescription)
+                recordCompleted([action])
                 engine.recordActionOutcome(succeeded: true)
                 // Accessibility content deliberately stays out of the backend conversation.
                 currentTurn = AssistantTurn(text: result, kind: .question)
@@ -356,7 +383,7 @@ import Combine
             } catch {
                 if currentTicket == ticket {
                     engine.recordActionOutcome(succeeded: false)
-                    show(error)
+                    show(error); reportFailure(error)
                     pendingAction = action.opensOnly ? nil : action
                 }
             }
@@ -464,6 +491,97 @@ import Combine
         task?.cancel(); task = nil
         listenTask?.cancel(); listenTask = nil
         recognition.stopAndReturnTranscript(); voice.stop()
+    }
+}
+
+// MARK: - Caregiver notifications and recap (FAM-35)
+extension VoiceAssistantViewModel {
+    /// "Ask my family" button or a spoken request such as "get my son".
+    func askFamilyForHelp() {
+        stop()
+        screen = .assistant
+        remainingActions = []; actionChoices = []; pendingAction = nil
+        activity = .idle
+        guard careLink.isPaired else {
+            currentTurn = AssistantTurn(text: "Mamo isn’t connected to your family yet. Ask them for a connection code, then enter it in Settings under Family connection.", kind: .instruction)
+            speak(currentTurn!)
+            return
+        }
+        careLink.record(CareActivityEvent(kind: .help, actor: "person", title: "Asked family for help"))
+        escalate(title: "\(careLink.personName) asked for your help")
+        currentTurn = AssistantTurn(text: "I’ve let your family know you’d like help. Their replies will appear here.", kind: .reassurance)
+        speak(currentTurn!)
+    }
+
+    var caregiverReply: CareReply? { careLink.latestCaregiverReply }
+    var isWaitingForFamily: Bool { careLink.openAlertId != nil }
+    func dismissCaregiverReplies() { careLink.dismissReplies() }
+
+    func noteHelpPress() {
+        sessionHelpPresses += 1
+        sessionSteps.append("Pressed “I need more help”.")
+        guard careLink.isPaired else { return }
+        if sessionHelpPresses >= CareTriggers.escalationThreshold {
+            escalate(title: "\(careLink.personName) is stuck and may need you")
+        }
+    }
+
+    func reportFailure(_ error: Error) {
+        let message = (error as? LocalizedError)?.errorDescription ?? "The task could not be finished."
+        sessionFailures += 1
+        sessionSteps.append("Couldn’t finish: \(message)")
+        guard careLink.isPaired else { return }
+        let name = careLink.personName
+        if sessionFailures >= CareTriggers.escalationThreshold {
+            escalate(title: "\(name) is stuck and may need you")
+        } else {
+            let detail = recapDetail()
+            let link = careLink
+            Task { await link.raiseAlert(.failedTask, title: "Mamo couldn’t finish a task for \(name)", detail: detail) }
+        }
+    }
+
+    func recordCompleted(_ actions: [ComputerAction]) {
+        sessionSteps += actions.map(\.safeLogDescription)
+        guard careLink.isPaired else { return }
+        let summary = CareTriggers.summary(for: actions)
+        careLink.record(CareActivityEvent(kind: CareTriggers.activityKind(for: actions.map(\.type)), title: summary.title, detail: summary.detail))
+        if careLink.openAlertId != nil {
+            let link = careLink
+            Task { await link.postUpdate("Update: \(summary.title).") }
+        }
+    }
+
+    func recordWiFiOutcome(_ state: WiFiFlow.State) {
+        let title: String
+        switch state {
+        case .connected: title = "Wi-Fi connected"
+        case .notConnected: title = "Wi-Fi still not connected"
+        case .openFailed: title = "Couldn’t open Wi-Fi settings"
+        default: return
+        }
+        sessionSteps.append(title + ".")
+        careLink.record(CareActivityEvent(kind: .connectivity, title: title))
+    }
+
+    /// Raises one urgent help request per open conversation; later escalations add to it.
+    private func escalate(title: String) {
+        let detail = recapDetail()
+        let link = careLink
+        Task {
+            if link.openAlertId != nil { await link.postUpdate("Still needs help.\n\n" + detail) }
+            else { await link.raiseAlert(.helpRequest, title: title, detail: detail) }
+        }
+    }
+
+    private func recapDetail() -> String {
+        var lines: [String] = []
+        if let request = sessionRequest.flatMap(CareTriggers.shareableRequest) { lines.append("Asked: “\(request)”") }
+        if !sessionSteps.isEmpty {
+            lines.append("What happened:")
+            lines += sessionSteps.suffix(12).map { "• " + $0 }
+        }
+        return lines.isEmpty ? "No other details." : lines.joined(separator: "\n")
     }
 }
 

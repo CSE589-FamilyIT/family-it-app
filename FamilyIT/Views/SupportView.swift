@@ -15,11 +15,34 @@ struct PreferencesView: View {
     @AppStorage("notesFolder") private var notesFolder = "Mamo"
     @AppStorage(PushToTalkController.enabledKey) private var fnPushToTalk = true
     @StateObject private var contacts = ContactDirectory()
+    @EnvironmentObject private var careLink: CareLink
+    @State private var pairingCode = ""
+    @State private var pairing = false
     @State private var alias = "my son"
     @State private var search = ""
     @State private var detail = ""
     var body: some View {
         Form {
+            Section("Family connection") {
+                if careLink.isPaired {
+                    Label("Connected. Your family is told when you ask for help, and can see a recap of what Mamo did.", systemImage: "person.2.fill")
+                    if careLink.pendingEventCount > 0 {
+                        Text("\(careLink.pendingEventCount) updates will be sent when the internet is back.").font(.callout).foregroundStyle(.secondary)
+                    }
+                    Button("Disconnect from family", role: .destructive) { careLink.unpair() }
+                } else {
+                    Text("Ask your family member to open the Mamo caregiver app and choose Connect a computer. Enter the 6-character code they see.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    HStack {
+                        TextField("Connection code", text: $pairingCode)
+                            .textCase(.uppercase).font(.title3.monospaced())
+                            .onSubmit(connect)
+                        Button(pairing ? "Connecting…" : "Connect", action: connect)
+                            .disabled(pairing || pairingCode.filter { $0.isLetter || $0.isNumber }.count < 4)
+                    }
+                }
+                if let error = careLink.lastError { Text(error).font(.callout).foregroundStyle(.red) }
+            }
             Section("Reading and speech") {
                 Toggle("Read responses aloud", isOn: $voiceEnabled)
                 Picker("Voice", selection: $voiceEngine) {
@@ -108,6 +131,15 @@ struct PreferencesView: View {
             }
             if !detail.isEmpty { Text(detail).font(.callout).textSelection(.enabled) }
         }.formStyle(.grouped).padding()
+    }
+    private func connect() {
+        guard !pairing else { return }
+        pairing = true
+        Task {
+            defer { pairing = false }
+            do { try await careLink.pair(code: pairingCode); pairingCode = ""; detail = "Connected to your family." }
+            catch { detail = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+        }
     }
 }
 

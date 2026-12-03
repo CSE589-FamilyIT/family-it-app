@@ -42,6 +42,21 @@ Hearing fn in other apps requires Accessibility permission. Mamo asks once on fi
 
 Every spoken/typed request enters the same router, including follow-ups. Complete common commands run locally without AI. Other wording goes to one structured planner request returning up to eight ordered actions. The executor runs the plan without asking “I did it” between automated steps. Unknown tasks get an explanation or an essential question.
 
+## Family connection (caregiver alerts and recap)
+
+Mamo can tell a family member when the person asks for help, and keeps a recap they can open in the caregiver app (`mamo-caregiver-app`). It talks to the Supabase device API described in that repo's `docs/device-api.md`.
+
+1. In the caregiver app, the family member chooses **Connect a computer** and gets a 6-character code.
+2. On the Mac, open Settings → **Family connection**, enter the code, and choose Connect. The device token is stored in the Keychain.
+
+What reaches the caregiver:
+
+- **Urgent help request:** the **Ask my family** button, saying something like “get my son” or “I need a real person”, or the assistant failing (or “I need more help” being pressed) twice in one session. The alert carries a short recap of the session. Caregiver replies appear on screen and are read aloud.
+- **Failed task (info):** the first time a task can’t be finished.
+- **Recap only:** completed tasks (opened apps, sent/drafted messages, notes, Wi-Fi outcomes) show up in the caregiver's Activity tab.
+
+Only safe action descriptions are sent. Message bodies, contact addresses, note text, transcripts and screen content are never included; the person's own request is included only when it can't contain any of those. Recap events are queued while offline and sent later. If the caregiver revokes the device, Mamo returns to the pairing screen. Set the `careLinkBaseURL` default to point at another Supabase project.
+
 ## Natural voice (on-device)
 
 Settings → Reading and speech → **Natural (on this Mac)** uses the open Kokoro-82M neural voice instead of the robotic system voice. Choose **Download natural voice** once (about 350 MB, SHA-256 verified, stored in `~/Library/Application Support/FamilyIT/Voice`). Requires [`uv`](https://docs.astral.sh/uv/) (`brew install uv`); the first start lets uv fetch the Python packages, later starts take a few seconds.

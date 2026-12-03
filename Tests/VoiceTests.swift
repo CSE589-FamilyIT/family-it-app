@@ -20,7 +20,7 @@ import Foundation
     #expect(chunks.joined(separator: " ").filter(\.isLetter) == long.filter(\.isLetter))
 }
 
-@Test func naturalSpeedFollowsSystemSlider() {
+@Test @MainActor func naturalSpeedFollowsSystemSlider() {
     #expect(SpeechSynthesizerService.naturalSpeed(fromSystemRate: 0) == 1.0)
     #expect(SpeechSynthesizerService.naturalSpeed(fromSystemRate: 0.42) == 1.0)
     #expect(SpeechSynthesizerService.naturalSpeed(fromSystemRate: 0.25) < 0.7)

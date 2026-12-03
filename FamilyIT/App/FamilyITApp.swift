@@ -25,6 +25,7 @@ struct FamilyITApp: App {
         .menuBarExtraStyle(.menu)
         Settings {
             PreferencesView().frame(width: 600, height: 650)
+                .environmentObject(assistant.careLink)
         }
     }
 }
