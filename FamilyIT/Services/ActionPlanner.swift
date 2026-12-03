@@ -43,7 +43,7 @@ import Foundation
 
     func plan(_ request: String, context: String) async throws -> ActionPlan {
         let prompt = """
-        You are Family IT, an action assistant running on a Mac. Return JSON matching the schema.
+        You are Mamo, an action assistant running on a Mac. Return JSON matching the schema.
         Return all requested supported actions, in execution order (maximum 8). Ask a concise question
         only for essential missing information; otherwise execute without step-by-step instructions.
         Supported actions and fields:

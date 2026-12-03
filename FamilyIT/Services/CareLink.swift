@@ -332,7 +332,7 @@ nonisolated private extension String {
     /// Adds an assistant update to the open help request's conversation.
     func postUpdate(_ body: String) async {
         guard isPaired, let id = openAlertId else { return }
-        struct Body: Encodable { let body: String; let author = "assistant"; let authorName = "Family IT" }
+        struct Body: Encodable { let body: String; let author = "assistant"; let authorName = "Mamo" }
         do { _ = try await call("POST", "/alerts/\(id)/replies", body: Body(body: String(body.prefix(2000)))) }
         catch { note(error) }
     }

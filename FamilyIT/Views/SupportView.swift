@@ -6,9 +6,13 @@ struct PreferencesView: View {
     @AppStorage("voiceEnabled") private var voiceEnabled = true
     @AppStorage("voiceIdentifier") private var voiceIdentifier = ""
     @AppStorage("voiceSpeed") private var speed = 0.42
+    @AppStorage("voiceEngine") private var voiceEngine = SpeechSynthesizerService.Engine.natural.rawValue
+    @AppStorage("naturalVoice") private var naturalVoice = NeuralVoiceService.defaultVoice
+    @ObservedObject private var neural = NeuralVoiceService.shared
+    @State private var preview = SpeechSynthesizerService()
     @AppStorage("largerText") private var largerText = false
     @AppStorage("backend") private var backend = Backend.auto.rawValue
-    @AppStorage("notesFolder") private var notesFolder = "Family IT"
+    @AppStorage("notesFolder") private var notesFolder = "Mamo"
     @StateObject private var contacts = ContactDirectory()
     @EnvironmentObject private var careLink: CareLink
     @State private var pairingCode = ""
@@ -20,13 +24,13 @@ struct PreferencesView: View {
         Form {
             Section("Family connection") {
                 if careLink.isPaired {
-                    Label("Connected. Your family is told when you ask for help, and can see a recap of what Family IT did.", systemImage: "person.2.fill")
+                    Label("Connected. Your family is told when you ask for help, and can see a recap of what Mamo did.", systemImage: "person.2.fill")
                     if careLink.pendingEventCount > 0 {
                         Text("\(careLink.pendingEventCount) updates will be sent when the internet is back.").font(.callout).foregroundStyle(.secondary)
                     }
                     Button("Disconnect from family", role: .destructive) { careLink.unpair() }
                 } else {
-                    Text("Ask your family member to open the Family IT caregiver app and choose Connect a computer. Enter the 6-character code they see.")
+                    Text("Ask your family member to open the Mamo caregiver app and choose Connect a computer. Enter the 6-character code they see.")
                         .font(.callout).foregroundStyle(.secondary)
                     HStack {
                         TextField("Connection code", text: $pairingCode)
@@ -40,13 +44,44 @@ struct PreferencesView: View {
             }
             Section("Reading and speech") {
                 Toggle("Read responses aloud", isOn: $voiceEnabled)
-                Picker("System voice", selection: $voiceIdentifier) {
-                    Text("Best installed English voice").tag("")
-                    ForEach(AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }, id: \.identifier) { voice in
-                        Text("\(voice.name) (\(voice.language))").tag(voice.identifier)
+                Picker("Voice", selection: $voiceEngine) {
+                    Text("Natural (on this Mac)").tag(SpeechSynthesizerService.Engine.natural.rawValue)
+                    Text("System voice").tag(SpeechSynthesizerService.Engine.system.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: voiceEngine) { _, value in
+                    if value == SpeechSynthesizerService.Engine.natural.rawValue { neural.startIfInstalled() }
+                }
+                if voiceEngine == SpeechSynthesizerService.Engine.natural.rawValue {
+                    Picker("Natural voice", selection: $naturalVoice) {
+                        ForEach(NeuralVoiceService.voices) { voice in Text(voice.label).tag(voice.id) }
                     }
+                    HStack {
+                        Text(neural.statusText).font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        switch neural.state {
+                        case .notInstalled, .unavailable: Button("Download natural voice") { neural.install() }
+                        case .installed: Button("Start") { neural.startIfInstalled() }
+                        case .downloading, .starting: ProgressView().controlSize(.small)
+                        case .ready: EmptyView()
+                        }
+                    }
+                    Text("Uses the open Kokoro voice model. Speech is generated on this Mac; text is never sent anywhere. Until it is ready, the system voice is used.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Picker("System voice", selection: $voiceIdentifier) {
+                        Text("Best installed English voice").tag("")
+                        ForEach(AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }, id: \.identifier) { voice in
+                            Text("\(voice.name) (\(voice.language))").tag(voice.identifier)
+                        }
+                    }
+                    Text("Tip: download a Premium voice in System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 HStack { Text("Speaking speed"); Slider(value: $speed, in: 0.25...0.55); Text(speed < 0.4 ? "Slower" : "Normal") }
+                Button("Preview voice") {
+                    preview.speak("Hi! I'm Family IT. Tell me what you need, and I'll take care of it, one step at a time.") {}
+                }
                 Toggle("Larger text", isOn: $largerText)
             }
             Section("AI assistant") {
@@ -104,7 +139,7 @@ struct SupportView: View {
     @Environment(\.scenePhase) private var phase
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack { Text(page == "Permissions" ? "Your permissions" : "How Family IT works").font(.largeTitle.weight(.semibold)); Spacer(); Button("Done") { dismiss() } }
+            HStack { Text(page == "Permissions" ? "Your permissions" : "How Mamo works").font(.largeTitle.weight(.semibold)); Spacer(); Button("Done") { dismiss() } }
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if page == "Permissions" {
@@ -137,7 +172,7 @@ struct SupportView: View {
             }
         }
         .padding(30).frame(width: 680, height: 620)
-        .background(FamilyITColors.warmBackground)
+        .background(MamoColors.warmBackground)
         .onAppear { permissions.refresh() }
         .onChange(of: phase) { _, value in if value == .active { permissions.refresh() } }
     }
