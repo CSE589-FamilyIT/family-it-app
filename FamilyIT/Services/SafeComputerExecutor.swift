@@ -41,13 +41,15 @@ import Speech
             let result = await launcher.openApplication(named: action.application!)
             switch result {
             case .opened: return "Opened \(action.application!)."
-            case .notFound, .failed: throw GuidanceError.targetChanged
+            case .notFound, .failed:
+                throw AssistantFailure("I couldn’t open \(action.application!). Check that it’s installed, or ask me to open another app.")
             }
         case .focusApplication:
             let result = await launcher.openApplication(named: action.application!)
             switch result {
             case .opened: return "Brought \(action.application!) forward."
-            case .notFound, .failed: throw GuidanceError.targetChanged
+            case .notFound, .failed:
+                throw AssistantFailure("I couldn’t bring \(action.application!) forward. Check that it’s installed, or ask me to open another app.")
             }
         case .openSettings:
             guard let value = PermissionManager.settingURLs[action.element!], let url = URL(string: value),

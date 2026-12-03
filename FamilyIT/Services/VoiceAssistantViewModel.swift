@@ -19,8 +19,8 @@ import Combine
     @Published private(set) var demoActionDetail: String?
     let exampleProblems = ["I can’t hear my Zoom meeting", "I can’t find an app", "I can’t find my photos"]
     private let engine: TroubleshootingEngine
-    private let recognition = SpeechRecognitionService()
-    private let voice = SpeechSynthesizerService()
+    private let recognition: any SpeechInput
+    private let voice: any SpeechOutput
     private let executor = SafeComputerExecutor()
     private let demoAutomation = TelehealthDemoAutomation()
     private let zoomHoverGuide = ZoomAudioHoverGuide()
@@ -33,13 +33,23 @@ import Combine
     private var remainingActions: [ComputerAction] = []
     private var recentContext: [String] = []
     private var sourceRequest = ""
-    var isRecordingMeeting: Bool { runtime.recorder.isRecording }
+    var isRecordingMeeting: Bool { runtime.isRecording }
     var meetingStatus: String { runtime.recorder.status }
     var contacts: ContactDirectory { runtime.contacts }
     private var task: Task<Void, Never>?
     private var listenTask: Task<Void, Never>?
     private var retryOperation: (() async throws -> AssistantTurn)?
     private var ticket = UUID()
+    private var listeningID = UUID()
+    private var playbackID = UUID()
+    private var speechCompletion: (() -> Void)?
+    private var isPlayingSpeech = false
+    @Published private(set) var isWorking = false
+    private var planningAnnouncement: Task<Void, Never>?
+    private var completedResults: [String] = []
+    @Published private var mutationInFlight = false
+    private var waitingPrompt: AssistantTurn?
+    private var caregiverAnnouncements: [AssistantTurn] = []
     let wifi = WiFiFlow()
     private let wifiStatus: any WiFiStatusProviding = WiFiStatusService()
     private let wifiLocation = WiFiLocationPermission()
@@ -92,8 +102,10 @@ import Combine
     func confirmWiFiName() { wifi.confirmObservedNetwork(); refreshWiFi(); speak(wifi.turn) }
     func reportWiFi(_ observation: WiFiFlow.Observation) { wifi.report(observation); refreshWiFi(); speak(wifi.turn) }
 
-    init(engine: TroubleshootingEngine = CodexTroubleshootingEngine(), planner: any ActionPlanning = ActionPlanner(), runtime: (any ActionExecuting)? = nil, speaksResponses: Bool = true, enableHoverGuide: Bool = true, careLink: CareLink? = nil) {
+    init(engine: TroubleshootingEngine = CodexTroubleshootingEngine(), planner: any ActionPlanning = ActionPlanner(), runtime: (any ActionExecuting)? = nil, speaksResponses: Bool = true, enableHoverGuide: Bool = true, careLink: CareLink? = nil, voice: (any SpeechOutput)? = nil, recognition: (any SpeechInput)? = nil) {
         self.engine = engine
+        self.voice = voice ?? SpeechSynthesizerService()
+        self.recognition = recognition ?? SpeechRecognitionService()
         let link = careLink ?? CareLink()
         self.careLink = link
         self.onboarding = OnboardingStore(alreadySetUp: link.isPaired)
@@ -101,7 +113,7 @@ import Combine
         self.runtime = runtime ?? ActionRuntime(planner: planner)
         self.speaksResponses = speaksResponses
         if enableHoverGuide { zoomHoverGuide.start() }
-        if speaksResponses, SpeechSynthesizerService.selectedEngine == .natural {
+        if speaksResponses, voice == nil, SpeechSynthesizerService.selectedEngine == .natural {
             NeuralVoiceService.shared.startIfInstalled()
         }
         recordingObservation = self.runtime.recorder.objectWillChange.sink { [weak self] _ in
@@ -114,7 +126,8 @@ import Combine
         self.careLink.wifiName = { await status.currentStatus().networkName }
         self.careLink.onCaregiverReply = { [weak self] reply in
             guard let self else { return }
-            speak(AssistantTurn(text: "Message from \(reply.authorName ?? "your family"): \(reply.body)", kind: .reassurance))
+            caregiverAnnouncements.append(AssistantTurn(text: "Message from \(reply.authorName ?? "your family"): \(reply.body)", kind: .reassurance))
+            drainCaregiverAnnouncements()
         }
         self.careLink.onConfig = { FamilySettings.apply($0) }
         self.careLink.onUnpair = { FamilySettings.clear() }
@@ -123,15 +136,18 @@ import Combine
     }
     private var careObservation: AnyCancellable?
     var isListening: Bool { activity == .listening }
-    var isPreparing: Bool { activity == .preparing }
+    var isPreparing: Bool { isWorking || mutationInFlight || activity == .preparing }
+    var canListen: Bool { !isPreparing && acceptsWiFiInput }
+    var isAwaitingReply: Bool { pendingAction != nil || !actionChoices.isEmpty }
     var hasPendingAction: Bool { pendingAction != nil }
 
     func begin(problem: String) {
         let cleaned = problem.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
+        guard !cleaned.isEmpty, !isPreparing else { return }
         stop()
         wifi.reset(); wifiState = .inactive
         remainingActions = []; actionChoices = []; pendingAction = nil
+        completedResults = []; waitingPrompt = nil
         sourceRequest = cleaned
         typedProblem = ""; typedReply = ""; heardText = cleaned
         screen = .assistant; canRetry = false
@@ -152,7 +168,13 @@ import Combine
         }
         activity = .preparing
         currentTurn = AssistantTurn(text: "", kind: .reassurance)
+        isWorking = true
         let token = ticket
+        planningAnnouncement = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard let self, token == ticket, isWorking else { return }
+            speak(.init(text: "I’m working on that.", kind: .reassurance), progress: true)
+        }
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -167,6 +189,7 @@ import Combine
         }
     }
     private func runPlan(_ plan: ActionPlan) {
+        planningAnnouncement?.cancel(); planningAnnouncement = nil
         do {
             _ = try plan.validated()
             remainingActions = plan.actions
@@ -192,45 +215,59 @@ import Combine
         } catch { show(error); reportFailure(error) }
     }
     private func executeRemaining() {
+        stopInput()
+        isWorking = true
+        waitingPrompt = nil
         activity = .preparing
-        currentTurn = .init(text: "", kind: .reassurance)
         let token = ticket
         task = Task { [weak self] in
             guard let self else { return }
-            var results: [String] = []
             var done: [ComputerAction] = []
             defer { if !done.isEmpty { recordCompleted(done) } }
             do {
+                await announce(ActionFeedback.introduction(remainingActions))
+                guard token == ticket, !Task.isCancelled else { return }
                 while let action = remainingActions.first {
                     try Task.checkCancellation()
                     let started = Date()
-                    let result = try await runtime.execute(action)
-                    guard token == ticket, !Task.isCancelled else { return }
+                    if action.type == .startRecording, !runtime.isRecording,
+                       done.count > 0 {
+                        await announce("I’ll start taking meeting notes. Say ‘stop recording’ when you’re finished.")
+                        guard token == ticket, !Task.isCancelled else { return }
+                    }
+                    if action.type == .startRecording, isPlayingSpeech { stopSpeech() }
+                    mutationInFlight = true
+                    let result: ExecutionResult
+                    do { result = try await runtime.execute(action) }
+                    catch { mutationInFlight = false; throw error }
+                    mutationInFlight = false
+                    guard token == ticket, !Task.isCancelled else {
+                        if case .completed = result { recordCompleted([action]) }
+                        return
+                    }
                     timings.append("\(action.type.rawValue): \(Int(Date().timeIntervalSince(started) * 1000)) ms")
                     switch result {
                     case .completed(let text):
                         remainingActions.removeFirst()
                         actionLog.append(action.safeLogDescription)
                         done.append(action)
-                        results.append(text)
+                        completedResults.append(text)
                         // Never send contact addresses, Wi-Fi status, or screen content back to the planner.
                         recentContext.append("Completed: \(action.type.rawValue)")
                     case .review(let send, let detail):
                         remainingActions.removeFirst()
                         pendingAction = send
-                        currentTurn = .init(text: detail, kind: .instruction)
-                        activity = .idle
+                        presentWaiting(.init(text: detail, kind: .instruction))
                         return
                     }
                 }
-                currentTurn = .init(text: results.joined(separator: "\n\n"), kind: .completion)
+                currentTurn = .init(text: ActionFeedback.completion(completedResults), kind: .completion)
                 if recentContext.count > 8 { recentContext.removeFirst(recentContext.count - 8) }
                 speak(currentTurn!)
             } catch let selection as ActionSelectionNeeded {
                 guard token == ticket else { return }
                 actionChoices = selection.choices
-                currentTurn = .init(text: selection.message, kind: .question)
-                activity = .idle
+                presentChoices(selection.message)
             } catch {
                 guard token == ticket, !Task.isCancelled else { return }
                 remainingActions = [] // Never automatically retry a possibly submitted message/note.
@@ -239,7 +276,7 @@ import Combine
         }
     }
     func selectAction(_ choice: ActionChoice) {
-        guard !isPreparing, !remainingActions.isEmpty else { return }
+        guard !isPreparing, !remainingActions.isEmpty, actionChoices.contains(where: { $0.id == choice.id }) else { return }
         if let contact = choice.contact, let query = remainingActions[0].application {
             runtime.contacts.saveAlias(query, choice: contact)
         }
@@ -301,6 +338,8 @@ import Combine
         let reply = typedReply.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !reply.isEmpty else { return }
         typedReply = ""
+        stopInput()
+        if isListening { activity = .idle }
         receive(reply)
     }
     func didCompleteInstruction() {
@@ -324,19 +363,34 @@ import Combine
     }
     func needsMoreHelp(context: String? = nil) {
         if context == nil { noteHelpPress() }
+        if isAwaitingReply {
+            repeatInstruction()
+            return
+        }
         if isWiFiFlow { stop(); wifi.moreHelp(); refreshWiFi(); speak(wifi.turn); return }
         begin(problem: context ?? "I need help with my previous request. Explain what I can try.")
     }
     func explainDifferently() { needsMoreHelp(context: "Explain that differently. I have not completed the step.") }
-    func repeatInstruction() { if let turn = currentTurn { speak(turn) } }
+    func repeatInstruction() {
+        guard !isPreparing else { return }
+        stopInput()
+        if let turn = waitingPrompt ?? currentTurn {
+            let terminal: AssistantActivity
+            if waitingPrompt == nil, case .error = activity { terminal = activity }
+            else { terminal = .idle }
+            speak(turn, terminal: terminal)
+        }
+    }
     func retry() { if let retryOperation { request(retryOperation) } }
     func cancel() {
         stop()
         if isWiFiFlow { wifi.reset(); wifiState = .inactive; returnHome(); return }
         pendingAction = nil
-        remainingActions = []; actionChoices = []
-        activity = .idle
-        canRetry = retryOperation != nil
+        remainingActions = []; actionChoices = []; waitingPrompt = nil
+        canRetry = false
+        let detail = completedResults.joined(separator: " ")
+        let uncertainty = mutationInFlight ? " An action was already in progress. Check its result before trying again." : ""
+        speak(.init(text: [detail, "I stopped the remaining steps." + uncertainty, "What else can I help with?"].filter { !$0.isEmpty }.joined(separator: " "), kind: .completion))
     }
     func returnHome() {
         stop(); engine.reset()
@@ -344,19 +398,22 @@ import Combine
         pendingAction = nil; currentTurn = nil; typedProblem = ""; typedReply = ""; heardText = ""
         backendLabel = ""; actionLog = []; retryOperation = nil; canRetry = false
         remainingActions = []; actionChoices = []; recentContext = []
+        completedResults = []; waitingPrompt = nil
         sessionSteps = []; sessionFailures = 0; sessionHelpPresses = 0; sessionRequest = nil
         activity = .idle; screen = .home
     }
     func propose(_ action: ComputerAction) {
         guard !isPreparing else { return }
-        voice.stop()
+        completedResults = []; waitingPrompt = nil
+        stopInput()
+        stopSpeech()
         do {
             let validated = try action.validated()
             pendingAction = validated
             screen = .assistant
             if validated.opensOnly { confirmAction(); return }
-            currentTurn = AssistantTurn(text: "Review this request before continuing.", kind: .instruction)
-            activity = .idle
+            let description = validated.type == .sendMessage ? "Your draft is ready." : validated.description
+            presentWaiting(.init(text: description + " Say ‘continue’ or ‘cancel.’", kind: .instruction))
         }
         catch { show(error) }
     }
@@ -367,44 +424,73 @@ import Combine
         propose(ComputerAction(type: .openApplication, application: name))
     }
     func cancelAction() {
-        pendingAction = nil
-        remainingActions = []; actionChoices = []
-        engine.recordActionOutcome(succeeded: false)
-        currentTurn = AssistantTurn(text: "The action was cancelled. Nothing was changed. Tell me what you see.", kind: .question)
-        activity = .idle
+        guard !isPreparing else { return }
+        cancel()
     }
     func confirmAction() {
-        guard let action = pendingAction else { return }
+        guard !isPreparing, let action = pendingAction else { return }
+        stopInput()
         if action.type == .sendMessage {
             pendingAction = nil
             remainingActions.insert(action, at: 0)
             executeRemaining()
             return
         }
-        pendingAction = nil; voice.stop(); activity = .preparing
+        pendingAction = nil; waitingPrompt = nil; stopSpeech(); activity = .preparing
+        isWorking = true
         let currentTicket = ticket
         task = Task { [weak self] in
             guard let self else { return }
             do {
+                await announce(ActionFeedback.introduction([action]))
+                guard currentTicket == ticket, !Task.isCancelled else { return }
+                mutationInFlight = true
                 let result = try await executor.execute(action)
+                mutationInFlight = false
                 guard !Task.isCancelled, currentTicket == ticket else { return }
                 actionLog.append(action.safeLogDescription)
                 recordCompleted([action])
                 engine.recordActionOutcome(succeeded: true)
                 // Accessibility content deliberately stays out of the backend conversation.
-                currentTurn = AssistantTurn(text: result, kind: .question)
+                completedResults.append(result)
+                currentTurn = AssistantTurn(text: ActionFeedback.completion(completedResults), kind: .completion)
                 speak(currentTurn!)
             } catch {
+                mutationInFlight = false
                 if currentTicket == ticket {
                     engine.recordActionOutcome(succeeded: false)
                     show(error); reportFailure(error)
-                    pendingAction = action.opensOnly ? nil : action
+                    pendingAction = nil // Do not re-offer a possibly submitted action.
                 }
             }
         }
     }
     private func receive(_ text: String) {
-        guard !isPreparing, pendingAction == nil else { return }
+        guard !isPreparing else { return }
+        let reply = ContextualReply.normalized(text)
+        guard !reply.isEmpty else {
+            if isAwaitingReply { repeatInstruction() }
+            else { drainCaregiverAnnouncements() }
+            return
+        }
+        if !isWiFiFlow && !isTelehealthDemo {
+            if CareTriggers.isFamilyHelpRequest(text) { askFamilyForHelp(); return }
+            if ["cancel", "stop", "never mind", "no", "no thanks"].contains(reply) { cancel(); return }
+            if reply == "help" { needsMoreHelp(); return }
+            if ["repeat", "read again", "say that again", "explain differently"].contains(reply) { repeatInstruction(); return }
+            if pendingAction != nil {
+                if reply == "continue" || (reply == "send it" && pendingAction?.type == .sendMessage) { confirmAction() }
+                else { repeatInstruction() }
+                return
+            }
+            if !actionChoices.isEmpty {
+                let labels = actionChoices.map(\.spokenLabel)
+                let index = ContextualReply.choice(text, labels: labels) ?? uniqueContactChoice(reply)
+                if let index { selectAction(actionChoices[index]) }
+                else { repeatInstruction() }
+                return
+            }
+        }
         if isTelehealthDemo {
             if telehealthDemo.isComplete {
                 startTelehealthDemo()
@@ -429,6 +515,7 @@ import Combine
         let currentTicket = ticket
         pendingAction = nil; heardText = ""; retryOperation = operation
         canRetry = false; activity = .preparing
+        isWorking = true
         task = Task { [weak self] in
             guard let self else { return }
             do {
@@ -437,6 +524,7 @@ import Combine
                 backendLabel = engine.backendLabel
                 currentTurn = turn
                 pendingAction = turn.action
+                isWorking = false; activity = .idle
                 if turn.action?.opensOnly == true { confirmAction() }
                 else { speak(turn) }
             } catch is CancellationError { }
@@ -448,14 +536,17 @@ import Combine
     func finishListening() { if isListening { toggleListening() } }
     func cancelListening() {
         guard isListening else { return }
+        listeningID = UUID()
         listenTask?.cancel(); listenTask = nil
         recognition.stopAndReturnTranscript()
         heardText = ""
         if screen == .home { typedProblem = "" }
         activity = .idle
+        drainCaregiverAnnouncements()
     }
     func toggleListening() {
         if isListening {
+            listeningID = UUID()
             listenTask?.cancel()
             let text = recognition.stopAndReturnTranscript()
             heardText = text
@@ -463,12 +554,14 @@ import Combine
             receive(text)
             return
         }
-        guard !isPreparing, pendingAction == nil, acceptsWiFiInput else { return }
-        voice.stop(); activity = .listening; heardText = ""
+        guard canListen else { return }
+        stopSpeech(); activity = .listening; heardText = ""
+        listeningID = UUID()
+        let id = listeningID
         listenTask = Task { [weak self] in
             guard let self else { return }
             await recognition.start(onPartialResult: { [weak self] text in
-                guard let self, isListening else { return }
+                guard let self, id == listeningID, isListening else { return }
                 if isTelehealthDemo {
                     heardText = text
                     return
@@ -479,39 +572,123 @@ import Combine
                 heardText = text
                 if screen == .home { typedProblem = text }
             }, onAutomaticFinish: { [weak self] text in
-                guard let self, isListening else { return }
+                guard let self, id == listeningID, isListening else { return }
                 heardText = text
+                listeningID = UUID()
                 activity = .idle; receive(text)
-            }, onError: { [weak self] error in self?.show(error) })
+            }, onError: { [weak self] error in
+                guard let self, id == listeningID, isListening else { return }
+                listeningID = UUID()
+                show(error)
+            })
         }
     }
-    private func speak(_ turn: AssistantTurn) {
-        if !speaksResponses || runtime.recorder.isRecording { activity = .idle; return }
-        activity = .speaking
-        voice.speak(turn.text) { [weak self] in
-            if self?.activity == .speaking { self?.activity = .idle }
+    private func presentWaiting(_ turn: AssistantTurn) {
+        let text = (completedResults + [turn.text]).joined(separator: "\n\n")
+        let prompt = AssistantTurn(text: text, kind: turn.kind)
+        waitingPrompt = prompt
+        speak(prompt)
+    }
+
+    private func presentChoices(_ question: String) {
+        let options = actionChoices.enumerated().map { "\($0.offset + 1). \($0.element.spokenLabel)." }.joined(separator: " ")
+        presentWaiting(.init(text: "\(question) \(options) Say the name or option number, or say ‘cancel.’", kind: .question))
+    }
+
+    private func uniqueContactChoice(_ reply: String) -> Int? {
+        let matches = actionChoices.indices.filter {
+            ContextualReply.normalized(actionChoices[$0].contact?.name ?? actionChoices[$0].spokenLabel) == reply
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    private func announce(_ text: String) async {
+        await withCheckedContinuation { continuation in
+            speak(.init(text: text, kind: .reassurance), progress: true) { continuation.resume() }
         }
     }
-    private func show(_ error: Error) {
+
+    private func stopSpeech() {
+        playbackID = UUID()
+        isPlayingSpeech = false
+        voice.stop()
+        let completion = speechCompletion
+        speechCompletion = nil
+        completion?()
+    }
+
+    private func stopInput() {
+        listeningID = UUID()
+        listenTask?.cancel(); listenTask = nil
         recognition.stopAndReturnTranscript()
-        let message = (error as? GuidanceError)?.errorDescription
-            ?? (error as? SpeechRecognitionServiceError)?.errorDescription
-            ?? (error as? LocalizedError)?.errorDescription
-            ?? "The response could not be prepared. Please try again."
-        activity = .error(message)
     }
+
+    private func speak(_ turn: AssistantTurn, progress: Bool = false, terminal: AssistantActivity = .idle,
+                       updatesTurn: Bool = true, onFinish: (() -> Void)? = nil) {
+        stopSpeech()
+        if updatesTurn { currentTurn = turn }
+        if !progress { isWorking = false }
+        guard speaksResponses, !runtime.isRecording else {
+            activity = progress ? .preparing : terminal
+            onFinish?()
+            if !progress { drainCaregiverAnnouncements() }
+            return
+        }
+        let id = playbackID
+        speechCompletion = onFinish
+        isPlayingSpeech = true
+        activity = progress ? .preparing : (terminal == .idle ? .speaking : terminal)
+        voice.speak(turn.text) { [weak self] in
+            guard let self, id == playbackID else { return }
+            isPlayingSpeech = false
+            let completion = speechCompletion
+            speechCompletion = nil
+            if !progress { activity = terminal }
+            completion?()
+            drainCaregiverAnnouncements()
+        }
+    }
+
+    private func drainCaregiverAnnouncements() {
+        guard !isPreparing, !isListening, !isPlayingSpeech, !runtime.isRecording,
+              !caregiverAnnouncements.isEmpty else { return }
+        let turn = caregiverAnnouncements.removeFirst()
+        // The family reply is already visible in its banner. Keep the active question intact.
+        let terminal: AssistantActivity
+        if case .error = activity { terminal = activity } else { terminal = .idle }
+        speak(turn, terminal: terminal, updatesTurn: false)
+    }
+
+    private func show(_ error: Error) {
+        planningAnnouncement?.cancel(); planningAnnouncement = nil
+        listeningID = UUID()
+        recognition.stopAndReturnTranscript()
+        let message = (error as? LocalizedError)?.errorDescription
+            ?? "The response could not be prepared. Please try again."
+        let detail = completedResults.joined(separator: " ")
+        let text = [detail, message, "You can ask for help or try another request."].filter { !$0.isEmpty }.joined(separator: " ")
+        speak(.init(text: text, kind: .question), terminal: .error(message))
+    }
+
     private func stop() {
         ticket = UUID()
+        listeningID = UUID()
+        isWorking = false
+        planningAnnouncement?.cancel(); planningAnnouncement = nil
         task?.cancel(); task = nil
         listenTask?.cancel(); listenTask = nil
-        recognition.stopAndReturnTranscript(); voice.stop()
+        recognition.stopAndReturnTranscript(); stopSpeech()
     }
+
 }
 
 // MARK: - Onboarding and links (M1)
 extension VoiceAssistantViewModel {
     /// Reads a short line aloud (onboarding prompts, connection confirmations).
-    func say(_ text: String) { speak(AssistantTurn(text: text, kind: .reassurance)) }
+    func say(_ text: String) {
+        guard !isPreparing, !isListening else { return }
+        speak(AssistantTurn(text: text, kind: .reassurance))
+    }
 
     /// mamo://pair?code=… from the download page or the family's message. Never pairs by itself.
     func handle(url: URL) {
@@ -530,7 +707,7 @@ extension VoiceAssistantViewModel {
     func askFamilyForHelp() {
         stop()
         screen = .assistant
-        remainingActions = []; actionChoices = []; pendingAction = nil
+        remainingActions = []; actionChoices = []; pendingAction = nil; waitingPrompt = nil
         activity = .idle
         guard careLink.isPaired else {
             currentTurn = AssistantTurn(text: "Mamo isn’t connected to your family yet. Ask them for a connection code, then enter it in Settings under Family connection.", kind: .instruction)

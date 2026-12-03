@@ -1,12 +1,17 @@
 @preconcurrency import AVFoundation
 import Foundation
 
+@MainActor protocol SpeechOutput: AnyObject {
+    func speak(_ text: String, onFinish: @escaping () -> Void)
+    func stop()
+}
+
 /// Speaks assistant responses. Uses the on-device neural voice when it is
 /// selected and running, otherwise the best installed system voice. If the
 /// neural voice fails mid-response, the rest is spoken by the system voice so
 /// the person never loses an instruction.
 @MainActor
-final class SpeechSynthesizerService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+final class SpeechSynthesizerService: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate, SpeechOutput {
     enum Engine: String { case natural, system }
 
     private let synthesizer = AVSpeechSynthesizer()

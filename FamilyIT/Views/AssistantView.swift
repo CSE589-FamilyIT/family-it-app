@@ -61,12 +61,15 @@ struct AssistantView: View {
                     Text("I heard: \(assistant.heardText)").font(.callout).foregroundStyle(MamoColors.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                ForEach(assistant.actionChoices) { choice in
-                    Button(choice.title) { assistant.selectAction(choice) }.buttonStyle(SecondaryActionButtonStyle())
+                ForEach(Array(assistant.actionChoices.enumerated()), id: \.element.id) { index, choice in
+                    Button("\(index + 1). \(choice.spokenLabel)") { assistant.selectAction(choice) }.buttonStyle(SecondaryActionButtonStyle())
+                }
+                if !assistant.actionChoices.isEmpty {
+                    Button("Cancel", action: assistant.cancelAction).buttonStyle(SecondaryActionButtonStyle())
                 }
                 ActivityStatusView(activity: assistant.activity)
                 if assistant.isPreparing {
-                    Button("Cancel response", action: assistant.cancel).buttonStyle(SecondaryActionButtonStyle()).keyboardShortcut(.cancelAction)
+                    Button("Stop", action: assistant.cancel).buttonStyle(SecondaryActionButtonStyle()).keyboardShortcut(.cancelAction)
                 }
                 if assistant.canRetry { Button("Try again", action: assistant.retry).buttonStyle(PrimaryActionButtonStyle()) }
                 if let action = assistant.pendingAction {
@@ -75,8 +78,11 @@ struct AssistantView: View {
                             .font(.system(size: 10, weight: .semibold)).tracking(1.3).foregroundStyle(MamoColors.accent)
                         Text(action.type == .sendMessage ? "Send this draft?" : action.description)
                             .font(.title3.weight(.medium)).multilineTextAlignment(.center)
+                        if action.type == .sendMessage, let text = action.text {
+                            Text(text).font(.body).textSelection(.enabled)
+                        }
                         HStack(spacing: 12) {
-                            Button("Continue", action: assistant.confirmAction).buttonStyle(PrimaryActionButtonStyle())
+                            Button(action.type == .sendMessage ? "Send it" : "Continue", action: assistant.confirmAction).buttonStyle(PrimaryActionButtonStyle())
                             Button("Cancel", action: assistant.cancelAction).buttonStyle(SecondaryActionButtonStyle())
                         }
                     }
@@ -95,7 +101,7 @@ struct AssistantView: View {
                 ReplyComposer(text: $assistant.typedReply, placeholder: assistant.isWiFiFlow ? "Network name only — no password" : "Or type your answer",
                               actionLabel: "Send answer",
                               disabled: assistant.typedReply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                              assistant.isPreparing || assistant.hasPendingAction,
+                              assistant.isPreparing,
                               submit: assistant.submitReply)
                     .frame(maxWidth: 600).padding(.top, 4)
                 }
@@ -105,7 +111,7 @@ struct AssistantView: View {
                 HStack(spacing: 10) { assistanceButtons }
                 VStack(spacing: 10) { assistanceButtons }
             }
-            .disabled(assistant.isPreparing || assistant.hasPendingAction)
+            .disabled(assistant.isPreparing)
         }
         .padding(.horizontal, 36).padding(.vertical, 16)
     }

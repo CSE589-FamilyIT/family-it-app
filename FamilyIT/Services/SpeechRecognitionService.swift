@@ -3,6 +3,13 @@
 import CoreMedia
 import Foundation
 
+@MainActor protocol SpeechInput: AnyObject {
+    func start(onPartialResult: @escaping (String) -> Void,
+               onAutomaticFinish: @escaping (String) -> Void,
+               onError: @escaping (Error) -> Void) async
+    @discardableResult func stopAndReturnTranscript() -> String
+}
+
 enum SpeechRecognitionServiceError: LocalizedError {
     case microphoneDenied
     case speechRecognitionDenied
@@ -30,7 +37,7 @@ enum SpeechRecognitionServiceError: LocalizedError {
 }
 
 @MainActor
-final class SpeechRecognitionService {
+final class SpeechRecognitionService: SpeechInput {
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     private let microphoneCapture = MicrophoneCapture()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -39,6 +46,7 @@ final class SpeechRecognitionService {
     private var partialResultHandler: ((String) -> Void)?
     private var automaticFinishHandler: ((String) -> Void)?
     private var errorHandler: ((Error) -> Void)?
+    private var generation = UUID()
 
     func start(
         onPartialResult: @escaping (String) -> Void,
@@ -46,13 +54,14 @@ final class SpeechRecognitionService {
         onError: @escaping (Error) -> Void
     ) async {
         stopAndReturnTranscript()
+        let id = generation
         partialResultHandler = onPartialResult
         automaticFinishHandler = onAutomaticFinish
         errorHandler = onError
 
         let microphoneAllowed = await hasMicrophonePermission()
-        guard !Task.isCancelled else {
-            cleanup()
+        guard !Task.isCancelled, id == generation else {
+            if id == generation { cleanup() }
             return
         }
         guard microphoneAllowed else {
@@ -61,8 +70,8 @@ final class SpeechRecognitionService {
         }
 
         let speechRecognitionAllowed = await hasSpeechRecognitionPermission()
-        guard !Task.isCancelled else {
-            cleanup()
+        guard !Task.isCancelled, id == generation else {
+            if id == generation { cleanup() }
             return
         }
         guard speechRecognitionAllowed else {
@@ -86,10 +95,13 @@ final class SpeechRecognitionService {
         recognitionRequest = request
         latestTranscript = ""
 
-        recognitionTask = recognizer.recognitionTask(with: request, resultHandler: receiveRecognitionResult)
+        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            self?.receiveRecognitionResult(result, error: error, generation: id)
+        }
         do {
             try await microphoneCapture.start(feeding: request)
         } catch {
+            guard id == generation, !Task.isCancelled else { return }
             if let captureError = error as? MicrophoneCaptureError, captureError == .noAudioDevice {
                 report(error: SpeechRecognitionServiceError.microphoneUnavailable)
             } else {
@@ -97,8 +109,8 @@ final class SpeechRecognitionService {
             }
             return
         }
-        guard !Task.isCancelled else {
-            cleanup()
+        guard !Task.isCancelled, id == generation else {
+            if id == generation { cleanup() }
             return
         }
     }
@@ -111,6 +123,7 @@ final class SpeechRecognitionService {
     }
 
     private func cleanup() {
+        generation = UUID()
         microphoneCapture.stop()
         recognitionRequest?.endAudio()
         recognitionTask?.cancel()
@@ -151,7 +164,8 @@ final class SpeechRecognitionService {
 
     private nonisolated func receiveRecognitionResult(
         _ result: SFSpeechRecognitionResult?,
-        error: Error?
+        error: Error?,
+        generation: UUID
     ) {
         let transcript = result?.bestTranscription.formattedString
         let isFinal = result?.isFinal ?? false
@@ -161,7 +175,8 @@ final class SpeechRecognitionService {
             self?.handleRecognitionResult(
                 transcript: transcript,
                 isFinal: isFinal,
-                errorMessage: errorMessage
+                errorMessage: errorMessage,
+                generation: generation
             )
         }
     }
@@ -169,9 +184,10 @@ final class SpeechRecognitionService {
     private func handleRecognitionResult(
         transcript: String?,
         isFinal: Bool,
-        errorMessage: String?
+        errorMessage: String?,
+        generation: UUID
     ) {
-        guard recognitionRequest != nil else { return }
+        guard generation == self.generation, recognitionRequest != nil else { return }
 
         if let transcript {
             // On-device recognition can briefly emit a shorter interim revision.
