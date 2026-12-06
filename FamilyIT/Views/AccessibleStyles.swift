@@ -18,6 +18,31 @@ enum MamoColors {
     static let blush = Color(red: 0xE4 / 255, green: 0xB9 / 255, blue: 0xAE / 255)
     /// Line #D2D3CB: dividers and hairlines.
     static let line = Color(red: 0xD2 / 255, green: 0xD3 / 255, blue: 0xCB / 255)
+
+    // Design-system names (mamo tokens.json). coal/sand/yellow/pink/hairline are the colors above.
+    static let coal = brand
+    static let sand = warmBackground
+    static let yellow = sun
+    static let pink = blush
+    static let hairline = line
+    /// #0A2A2F: pressed fill of coal buttons.
+    static let coalPressed = Color(red: 0x0A / 255, green: 0x2A / 255, blue: 0x2F / 255)
+    /// #D8C64A: pressed fill of yellow buttons.
+    static let yellowPressed = Color(red: 0xD8 / 255, green: 0xC6 / 255, blue: 0x4A / 255)
+    /// #6B7C7E: label of a disabled control.
+    static let disabledText = Color(red: 0x6B / 255, green: 0x7C / 255, blue: 0x7E / 255)
+}
+
+/// Type scale for the app (tokens.json "App (iOS / macOS)"). Figtree in the design; system font until it's bundled.
+enum MamoType {
+    static let display = Font.system(size: 40, weight: .bold)      // 40/44
+    static let title = Font.system(size: 28, weight: .bold)        // 28/36
+    static let splash = Font.system(size: 32, weight: .bold)       // 32/40 (panel splash)
+    static let headline = Font.system(size: 24, weight: .bold)     // 24/32
+    static let body = Font.system(size: 20, weight: .regular)      // 20/28
+    static let label = Font.system(size: 20, weight: .bold)        // 20/28
+    static let caption = Font.system(size: 16, weight: .regular)   // 16/24
+    static let captionBold = Font.system(size: 16, weight: .bold)
 }
 
 /// The Mamo "rock" silhouette, traced from the brand SVG (200×200 viewBox).

@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A1000000000000000000001 /* PanelState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000001 /* PanelState.swift */; };
+		5A1000000000000000000002 /* PanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000002 /* PanelView.swift */; };
 		E10000000000000000000001 = {isa = PBXBuildFile; fileRef = E20000000000000000000001; };
 		E10000000000000000000002 = {isa = PBXBuildFile; fileRef = E20000000000000000000002; };
 		E10000000000000000000003 = {isa = PBXBuildFile; fileRef = E20000000000000000000003; };
@@ -29,7 +31,7 @@
         B10000000000000000000003 = {isa = PBXBuildFile; fileRef = B20000000000000000000003; };
 		A10000000000000000000001 /* FamilyITApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* FamilyITApp.swift */; };
 		A10000000000000000000040 /* MenuBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000040 /* MenuBar.swift */; };
-		A10000000000000000000041 /* NotchOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000041 /* NotchOverlay.swift */; };
+		A10000000000000000000041 /* MamoPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000041 /* MamoPanel.swift */; };
 		A10000000000000000000002 /* AssistantTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* AssistantTurn.swift */; };
 		A10000000000000000000003 /* TroubleshootingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* TroubleshootingEngine.swift */; };
 		A10000000000000000000004 /* SpeechRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* SpeechRecognitionService.swift */; };
@@ -44,6 +46,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		5A2000000000000000000001 /* PanelState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/PanelState.swift; sourceTree = "<group>"; };
+		5A2000000000000000000002 /* PanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/PanelView.swift; sourceTree = "<group>"; };
 		E20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ActionPlan.swift; sourceTree = "<group>"; };
 		E20000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ActionPlanner.swift; sourceTree = "<group>"; };
 		E20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ActionRuntime.swift; sourceTree = "<group>"; };
@@ -66,7 +70,7 @@
         B20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/SupportView.swift; sourceTree = "<group>"; };
 		A20000000000000000000001 /* FamilyITApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyITApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000040 /* MenuBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBar.swift; sourceTree = "<group>"; };
-		A20000000000000000000041 /* NotchOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchOverlay.swift; sourceTree = "<group>"; };
+		A20000000000000000000041 /* MamoPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MamoPanel.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* AssistantTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantTurn.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* TroubleshootingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TroubleshootingEngine.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* SpeechRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognitionService.swift; sourceTree = "<group>"; };
@@ -117,6 +121,8 @@
 				9A2000000000000000000001 /* CareLink.swift */,
                 B20000000000000000000001,
                 C20000000000000000000001,
+				5A2000000000000000000001 /* PanelState.swift */,
+				5A2000000000000000000002 /* PanelView.swift */,
                 C20000000000000000000002,
                 B20000000000000000000002,
                 B20000000000000000000003,
@@ -134,7 +140,7 @@
 			children = (
 				A20000000000000000000001 /* FamilyITApp.swift */,
 				A20000000000000000000040 /* MenuBar.swift */,
-				A20000000000000000000041 /* NotchOverlay.swift */,
+				A20000000000000000000041 /* MamoPanel.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -280,12 +286,14 @@
 				D10000000000000000000002,
                 B10000000000000000000001,
                 C10000000000000000000001,
+				5A1000000000000000000001 /* PanelState.swift in Sources */,
+				5A1000000000000000000002 /* PanelView.swift in Sources */,
                 C10000000000000000000002,
                 B10000000000000000000002,
                 B10000000000000000000003,
 				A10000000000000000000001 /* FamilyITApp.swift in Sources */,
 				A10000000000000000000040 /* MenuBar.swift in Sources */,
-				A10000000000000000000041 /* NotchOverlay.swift in Sources */,
+				A10000000000000000000041 /* MamoPanel.swift in Sources */,
 				A10000000000000000000002 /* AssistantTurn.swift in Sources */,
 				A10000000000000000000003 /* TroubleshootingEngine.swift in Sources */,
 				A10000000000000000000004 /* SpeechRecognitionService.swift in Sources */,

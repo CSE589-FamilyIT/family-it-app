@@ -1,33 +1,34 @@
 import AppKit
 import SwiftUI
 
+/// Mamo is a menu bar app: one icon, one fixed panel under it (MamoPanelController). No Dock icon.
 @main
 struct FamilyITApp: App {
-    static let mainWindowID = "main"
-    @StateObject private var assistant = VoiceAssistantViewModel()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        // Single-instance window: reopening from the menu bar brings back the same window.
-        Window("Mamo", id: Self.mainWindowID) {
-            RootView()
-                .environmentObject(assistant)
-                .frame(minWidth: 400, minHeight: 580)
-                .onOpenURL { assistant.handle(url: $0) }
-        }
-        .defaultSize(width: 460, height: 720)
-        .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentMinSize)
-        // The Mamo rock in the macOS menu bar, beside Wi-Fi and the clock.
-        MenuBarExtra {
-            MenuBarMenu(assistant: assistant)
-        } label: {
-            MenuBarLabel(assistant: assistant)
-        }
-        .menuBarExtraStyle(.menu)
         Settings {
             PreferencesView().frame(width: 600, height: 650)
-                .environmentObject(assistant.careLink)
-                .environmentObject(assistant)
+                .environmentObject(appDelegate.assistant.careLink)
+                .environmentObject(appDelegate.assistant)
         }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let assistant = VoiceAssistantViewModel()
+    private var panel: MamoPanelController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        let panel = MamoPanelController(assistant: assistant)
+        self.panel = panel
+        panel.launch()
+    }
+
+    /// mamo://pair?code=… links. Never pairs by itself; the panel shows the code to confirm.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        urls.forEach(assistant.handle(url:))
+        panel?.show()
     }
 }
