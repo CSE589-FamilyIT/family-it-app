@@ -9,9 +9,12 @@ nonisolated final class FakeCareServer: CareTransport, @unchecked Sendable {
     private var _offline = false
     private var _replies: [[String: String]] = []
     private var _revoked = false
+    private var _assistDown = false
     var requests: [URLRequest] { lock.withLock { _requests } }
     var offline: Bool { get { lock.withLock { _offline } } set { lock.withLock { _offline = newValue } } }
     var revoked: Bool { get { lock.withLock { _revoked } } set { lock.withLock { _revoked = newValue } } }
+    /// Hosted assistant not configured on the server (503).
+    var assistDown: Bool { get { lock.withLock { _assistDown } } set { lock.withLock { _assistDown = newValue } } }
     func addCaregiverReply(_ body: String) {
         lock.withLock { _replies.append(["id": UUID().uuidString, "author": "caregiver", "author_name": "Sam", "body": body, "at": "2026-12-01T18:04:00.000Z"]) }
     }
@@ -55,6 +58,7 @@ nonisolated final class FakeCareServer: CareTransport, @unchecked Sendable {
         guard request.value(forHTTPHeaderField: "Authorization") == "Bearer fitd_test", !revoked else {
             return json(["error": "Unknown or revoked device"], 401)
         }
+        if path.hasPrefix("/assist/"), assistDown { return json(["error": "The hosted assistant is not configured."], 503) }
         switch (request.httpMethod, path) {
         case ("POST", "/heartbeat"): return json(["ok": true])
         case ("POST", "/invites"): return json(["code": "N4PQ8RST", "expiresAt": "2026-12-09T18:00:00Z"], 201)
