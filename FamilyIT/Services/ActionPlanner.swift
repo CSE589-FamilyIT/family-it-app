@@ -12,6 +12,8 @@ import Foundation
     private var selection: (Backend, Backend)?
     private(set) var backendLabel = "On your Mac"
     private var compatible = Set<String>()
+    /// Set when the hosted assistant is unavailable for the current request; that request then uses this Mac.
+    private var hostedSkipped = false
 
     func diagnostics() async -> String {
         var lines: [String] = [careLink?.isPaired == true
@@ -31,12 +33,17 @@ import Foundation
         let requested = Backend(rawValue: ProcessInfo.processInfo.environment["FAMILY_IT_BACKEND"] ??
             UserDefaults.standard.string(forKey: "backend") ?? "auto") ?? .auto
         let hostedReady = careLink?.isPaired == true
-        if requested == .hosted || (requested == .auto && hostedReady) {
+        if !hostedSkipped, requested == .hosted || (requested == .auto && hostedReady) {
             guard hostedReady else { throw AssistantFailure("The Mamo assistant needs a family connection. Enter a code in Settings → Family connection.") }
             backendLabel = Backend.hosted.label
             return .hosted
         }
-        if let selection, selection.0 == requested { return selection.1 }
+        return try await localBackend(hostedSkipped ? .auto : requested)
+    }
+
+    /// Codex or Claude signed in on this Mac.
+    private func localBackend(_ requested: Backend) async throws -> Backend {
+        if let selection, selection.0 == requested { backendLabel = selection.1.label; return selection.1 }
         let selected: Backend
         if requested == .auto {
             if await BackendDiscovery.authenticated(.codex) { selected = .codex }
@@ -52,9 +59,15 @@ import Foundation
     }
 
     func plan(_ request: String, context: String) async throws -> ActionPlan {
+        hostedSkipped = false
+        defer { hostedSkipped = false }
         if try await backend() == .hosted, let careLink {
             // The server holds the same instructions; the Mac sends only the request and safe context.
-            return try ActionPlan.decode(await careLink.hostedPlan(request: request, context: context))
+            do {
+                return try ActionPlan.decode(await careLink.hostedPlan(request: request, context: context))
+            } catch where Self.hostedUnavailable(error) {
+                try await fallBackToThisMac()
+            }
         }
         let prompt = """
         You are Mamo, an action assistant running on a Mac. Return JSON matching the schema.
@@ -83,6 +96,8 @@ import Foundation
     }
 
     func summarize(_ transcript: String) async throws -> String {
+        hostedSkipped = false
+        defer { hostedSkipped = false }
         guard !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AssistantFailure("No meeting speech was captured. There is nothing to summarize.")
         }
@@ -94,12 +109,16 @@ import Foundation
         }
         if !current.isEmpty { chunks.append(current) }
         if try await backend() == .hosted, let careLink {
-            var hosted: [String] = []
-            for piece in Self.split(transcript, limit: 60_000) {
-                try Task.checkCancellation()
-                hosted.append(try await careLink.hostedSummary(transcript: piece))
+            do {
+                var hosted: [String] = []
+                for piece in Self.split(transcript, limit: 60_000) {
+                    try Task.checkCancellation()
+                    hosted.append(try await careLink.hostedSummary(transcript: piece))
+                }
+                return hosted.count == 1 ? hosted[0] : try await careLink.hostedSummary(transcript: hosted.joined(separator: "\n"))
+            } catch where Self.hostedUnavailable(error) {
+                try await fallBackToThisMac()
             }
-            return hosted.count == 1 ? hosted[0] : try await careLink.hostedSummary(transcript: hosted.joined(separator: "\n"))
         }
         var summaries: [String] = []
         for chunk in chunks {
@@ -176,6 +195,25 @@ import Foundation
             ]]
         ]]
         return String(decoding: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+    }
+}
+
+extension ActionPlanner {
+    /// The hosted assistant is down, not set up, over today's limit, or unreachable. A bad request
+    /// (400/403) or a disconnected Mac (401) is not: those errors are shown as they are.
+    nonisolated static func hostedUnavailable(_ error: Error) -> Bool {
+        if let error = error as? CareLinkError { return [0, 408, 429, 500, 502, 503, 504].contains(error.status) }
+        return error is URLError
+    }
+
+    /// Switches this request to Codex or Claude on this Mac. Throws a plain explanation when neither is signed in.
+    private func fallBackToThisMac() async throws {
+        do {
+            _ = try await localBackend(.auto)
+            hostedSkipped = true
+        } catch GuidanceError.unavailable {
+            throw AssistantFailure("Mamo’s assistant isn’t available right now. Try again in a little while, or ask your family for help.")
+        }
     }
 }
 

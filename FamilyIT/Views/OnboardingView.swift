@@ -109,8 +109,11 @@ struct OnboardingView: View {
     @ViewBuilder private var inviteScreen: some View {
         if let invite = careLink.invite, careLink.isPaired {
             title("Share this code with your family")
-            Text(invite.code.map(String.init).joined(separator: " "))
+            // One line even for 8-character codes in the default 460pt window.
+            Text(invite.code)
                 .font(.system(size: 40, weight: .bold, design: .monospaced))
+                .tracking(6).lineLimit(1).minimumScaleFactor(0.5)
+                .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: 88)
                 .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .textSelection(.enabled).accessibilityLabel("Code \(invite.code.map(String.init).joined(separator: " "))")
