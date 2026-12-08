@@ -5,7 +5,6 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject private var assistant: VoiceAssistantViewModel
     @ObservedObject var store: OnboardingStore
-    @AppStorage("largerText") private var largerText = false
     @State private var name = ""
     @State private var working = false
     @State private var message: String?
@@ -19,17 +18,17 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 22) {
-                    Spacer(minLength: 16)
+                VStack(alignment: .leading, spacing: 20) {
                     screen
                     if let message {
-                        Text(message).font(.callout).foregroundStyle(MamoColors.accent)
-                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        Text(message).font(MamoType.caption).foregroundStyle(MamoColors.accent)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .frame(maxWidth: 560).frame(maxWidth: .infinity)
-                .padding(.horizontal, 32)
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollIndicators(.never)
             footer
         }
         .onAppear { name = flow.personName; announce() }
@@ -41,22 +40,29 @@ struct OnboardingView: View {
     @ViewBuilder private var screen: some View {
         switch flow.step {
         case .welcome:
+            MamoLogoMark(size: 72).padding(.top, 8)
             title("Welcome to Mamo")
-            paragraph("I help with your computer. Just say or type what you need, like “Open my email” or “Check my Wi-Fi.”")
+            paragraph("I help with your computer. Just say what you need, like “Open my email” or “Check my Wi-Fi.”")
             primary("Let’s get started") { store.flow.start() }
         case .name:
             title("What should I call you?")
-            ReplyComposer(text: $name, placeholder: "Your first name", actionLabel: "Continue",
-                          disabled: name.trimmingCharacters(in: .whitespaces).isEmpty) { store.flow.setName(name) }
+            TextField("Your first name", text: $name)
+                .textFieldStyle(.plain).font(MamoType.body)
+                .padding(.horizontal, 24).frame(height: 60)
+                .background(.white, in: Capsule())
+                .overlay { Capsule().strokeBorder(MamoColors.hairline, lineWidth: 2) }
+                .focusEffectDisabled()
+                .onSubmit { if !name.trimmingCharacters(in: .whitespaces).isEmpty { store.flow.setName(name) } }
+                .accessibilityLabel("Your first name")
             primary("Continue") { store.flow.setName(name) }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
         case .family:
-            title("Is someone in your family helping you set up Mamo?")
-            paragraph("If they connect, they’ll be told when you ask for help, and can see what Mamo did for you.")
+            title("Is someone in your family helping you?")
+            paragraph("They’ll hear when you ask for help.")
             VStack(spacing: 12) {
-                choice("Yes, I have a code", symbol: "number", detail: "They gave you a 6-letter code") { store.flow.choose(.haveCode) }
-                choice("No, I’m setting it up myself", symbol: "person.badge.plus", detail: "I’ll give you a code to share with family") { store.flow.choose(.selfSetup) }
-                choice("Not now", symbol: "clock", detail: "You can connect later in Settings") { store.flow.choose(.later) }
+                choice("Yes, I have a code", symbol: "number", detail: "Enter it next") { store.flow.choose(.haveCode) }
+                choice("I’m doing it myself", symbol: "person.badge.plus", detail: "Get a code to send them") { store.flow.choose(.selfSetup) }
+                choice("Not now", symbol: "clock", detail: "Connect later in Settings") { store.flow.choose(.later) }
             }
         case .enterCode:
             title("Enter the code from your family")
@@ -66,30 +72,34 @@ struct OnboardingView: View {
             inviteScreen
         case .talkTest:
             title("Let’s check that I can hear you")
-            paragraph("Choose Start talking and say “Hello”. If you’d rather type, that always works too.")
-            Button { talk.toggle() } label: {
-                Label(talk.listening ? "Stop" : "Start talking", systemImage: talk.listening ? "stop.fill" : "mic.fill")
-            }.buttonStyle(PrimaryActionButtonStyle())
-            if !talk.heard.isEmpty { Text("I heard: “\(talk.heard)”").font(.title3) }
-            if let error = talk.error { Text(error).font(.callout).foregroundStyle(MamoColors.accent).multilineTextAlignment(.center) }
-            secondary(talk.heard.isEmpty ? "Skip, I’ll type" : "That’s right, continue") { talk.stop(); store.flow.next() }
+            paragraph("Choose Start talking and say “Hello”.")
+            primary(talk.listening ? "Stop" : "Start talking", symbol: talk.listening ? "stop.fill" : "mic.fill") { talk.toggle() }
+            if !talk.heard.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("You").font(MamoType.captionBold)
+                    Text("“\(talk.heard)”").font(MamoType.body)
+                }
+            }
+            if let error = talk.error { Text(error).font(MamoType.caption).foregroundStyle(MamoColors.accent) }
+            secondary(talk.heard.isEmpty ? "Skip this step" : "That’s right, continue") { talk.stop(); store.flow.next() }
         case .aiSetup:
             title("Your assistant")
             if careLink.isPaired {
                 paragraph("You’re connected to family, so the Mamo assistant is ready. It handles requests in your own words.")
             } else {
                 paragraph("Common requests like opening apps, checking Wi-Fi, and texting family always work on this Mac. Connect to family any time to turn on the full assistant.")
-                if let aiStatus { Text(aiStatus).font(.callout).foregroundStyle(MamoColors.muted).textSelection(.enabled) }
+                if let aiStatus { Text(aiStatus).font(MamoType.caption).textSelection(.enabled) }
             }
             primary("Continue") { store.flow.next() }
         case .tryIt:
             title(flow.personName.isEmpty ? "You’re all set" : "You’re all set, \(flow.personName)")
             paragraph("Try one now, or choose Finish.")
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 secondary("Open Safari") { finish(then: "Open Safari") }
                 secondary("Check my Wi-Fi") { finish(then: "Check if I am connected to Wi-Fi") }
             }
-            Toggle("Start Mamo when I log in", isOn: $startAtLogin).toggleStyle(.switch).font(.title3)
+            Toggle(isOn: $startAtLogin) { Text("Start Mamo when I log in").font(MamoType.body) }
+                .toggleStyle(.switch).tint(MamoColors.coal).frame(minHeight: 48)
             primary("Finish") { finish(then: nil) }
         case .done:
             EmptyView()
@@ -100,10 +110,12 @@ struct OnboardingView: View {
         if let invite = careLink.invite, careLink.isPaired {
             title("Share this code with your family")
             Text(invite.code.map(String.init).joined(separator: " "))
-                .font(.system(size: 44, weight: .semibold, design: .monospaced))
+                .font(.system(size: 40, weight: .bold, design: .monospaced))
+                .frame(maxWidth: .infinity, minHeight: 88)
+                .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .textSelection(.enabled).accessibilityLabel("Code \(invite.code.map(String.init).joined(separator: " "))")
             paragraph("They install the Mamo caregiver app and enter it. It works until \(invite.expiresAt.formatted(date: .abbreviated, time: .omitted)).")
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 secondary("Send in Messages") { share(invite.shareText) }
                 secondary("Copy") {
                     NSPasteboard.general.clearContents()
@@ -129,51 +141,78 @@ struct OnboardingView: View {
 
     // MARK: Pieces
 
+    /// Back · Step n of 6 · Skip setup, on a hairline-topped bar like the panel's bottom bar.
     private var footer: some View {
-        HStack {
-            if ![.welcome, .done].contains(flow.step) {
-                Button("Back") { talk.stop(); store.flow.back() }.buttonStyle(.borderless)
+        ZStack {
+            Text("Step \(flow.progress.current) of \(flow.progress.total)").font(MamoType.caption)
+            HStack {
+                if ![.welcome, .done].contains(flow.step) {
+                    link("Back") { talk.stop(); store.flow.back() }
+                }
+                Spacer()
+                link("Skip setup") { talk.stop(); store.flow.finish() }
+                    .help("You can change everything later in Settings")
             }
-            Spacer()
-            Text("Step \(flow.progress.current) of \(flow.progress.total)").font(.callout).foregroundStyle(MamoColors.muted)
-            Spacer()
-            Button("Skip setup") { talk.stop(); store.flow.finish() }.buttonStyle(.borderless)
-                .help("You can change everything later in Settings")
         }
-        .font(.body.weight(.medium)).foregroundStyle(MamoColors.brand)
-        .padding(.horizontal, 24).padding(.vertical, 14)
+        .padding(.horizontal, 12)
+        .frame(height: 64)
+        .overlay(alignment: .top) { Rectangle().fill(MamoColors.hairline).frame(height: 1) }
+    }
+
+    private func link(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).font(MamoType.captionBold).underline().padding(.horizontal, 12).frame(minHeight: 48)
+        }
+        .buttonStyle(MamoFillButtonStyle(fill: .clear, pressed: MamoColors.hairline.opacity(0.5), shape: Capsule()))
     }
 
     private func title(_ text: String) -> some View {
-        Text(text).font(.system(size: largerText ? 38 : 32, weight: .medium)).tracking(-0.8)
-            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(MamoType.title).lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
     private func paragraph(_ text: String) -> some View {
-        Text(text).font(.title3).foregroundStyle(MamoColors.muted)
-            .multilineTextAlignment(.center).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(MamoType.body).lineSpacing(4).fixedSize(horizontal: false, vertical: true)
     }
-    private func primary(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(label, action: action).buttonStyle(PrimaryActionButtonStyle())
+    /// Coal pill, 60 pt, full width.
+    private func primary(_ label: String, symbol: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                if let symbol { Image(systemName: symbol) }
+                Text(label)
+            }
+            .font(MamoType.label)
+            .frame(maxWidth: .infinity, minHeight: 60)
+        }
+        .buttonStyle(MamoFillButtonStyle(fill: MamoColors.coal, pressed: MamoColors.coalPressed, shape: Capsule(), foreground: .white))
     }
+    /// White pill with a 2 pt coal outline, 60 pt, full width.
     private func secondary(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(label, action: action).buttonStyle(SecondaryActionButtonStyle())
+        Button(action: action) {
+            Text(label).font(MamoType.label).frame(maxWidth: .infinity, minHeight: 60).padding(.horizontal, 16)
+        }
+        .buttonStyle(MamoFillButtonStyle(fill: .white, pressed: MamoColors.sand, shape: Capsule(), border: MamoColors.coal))
     }
+    /// White card with a yellow icon disc, like the panel's result rows.
     private func choice(_ label: String, symbol: String, detail: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 16) {
-                Image(systemName: symbol).font(.title2).frame(width: 32)
+                Circle().fill(MamoColors.yellow).frame(width: 44, height: 44)
+                    .overlay { Image(systemName: symbol).font(.system(size: 18, weight: .bold)) }
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.title3.weight(.semibold))
-                    Text(detail).font(.callout).foregroundStyle(MamoColors.muted)
+                    Text(label).font(MamoType.label).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(MamoType.caption).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 16, weight: .bold))
             }
-            .padding(18).frame(maxWidth: .infinity)
-            .mamoGlass(radius: 20, tint: MamoColors.brand.opacity(0.04))
+            .multilineTextAlignment(.leading)
+            .padding(.vertical, 16).padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain).foregroundStyle(MamoColors.brand)
+        .buttonStyle(MamoFillButtonStyle(fill: .white, pressed: MamoColors.sand,
+                                         shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
     }
 
     private func announce() {
@@ -181,7 +220,7 @@ struct OnboardingView: View {
         switch flow.step {
         case .welcome: text = "Welcome to Mamo. I help with your computer."
         case .name: text = "What should I call you?"
-        case .family: text = "Is someone in your family helping you set up Mamo?"
+        case .family: text = "Is someone in your family helping you?"
         case .enterCode: text = "Enter the code from your family."
         case .inviteFamily: text = "I’ll make a code you can send to your family."
         case .talkTest: text = "Let’s check that I can hear you."
@@ -224,17 +263,23 @@ struct FamilyCodeEntry: View {
     private var valid: Bool { code.filter { $0.isLetter || $0.isNumber }.count >= 4 }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             TextField("Code", text: $code)
-                .textFieldStyle(.plain).font(.system(size: 34, weight: .semibold, design: .monospaced))
+                .textFieldStyle(.plain).font(.system(size: 32, weight: .bold, design: .monospaced))
                 .multilineTextAlignment(.center)
-                .padding(14).mamoGlass(radius: 20, interactive: false)
-                .frame(maxWidth: 320)
+                .frame(maxWidth: .infinity, minHeight: 72)
+                .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(MamoColors.hairline, lineWidth: 2) }
+                .focusEffectDisabled()
                 .onSubmit(connect)
                 .accessibilityLabel("Connection code")
-            Button(working ? "Connecting…" : "Connect", action: connect)
-                .buttonStyle(PrimaryActionButtonStyle()).disabled(!valid || working)
-            if let error { Text(error).font(.callout).foregroundStyle(MamoColors.accent).multilineTextAlignment(.center) }
+            Button(action: connect) {
+                Text(working ? "Connecting…" : "Connect").font(MamoType.label)
+                    .frame(maxWidth: .infinity, minHeight: 60)
+            }
+            .buttonStyle(MamoFillButtonStyle(fill: MamoColors.coal, pressed: MamoColors.coalPressed, shape: Capsule(), foreground: .white))
+            .disabled(!valid || working)
+            if let error { Text(error).font(MamoType.caption).foregroundStyle(MamoColors.accent) }
         }
         .onAppear { if code.isEmpty { code = initialCode } }
     }

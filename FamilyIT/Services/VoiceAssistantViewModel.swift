@@ -45,6 +45,10 @@ import Combine
     private var speechCompletion: (() -> Void)?
     private var isPlayingSpeech = false
     @Published private(set) var isWorking = false
+    /// How the last turn ended (Result, Stopped, Didn't catch it); cleared when a new turn starts.
+    @Published private(set) var outcome: PanelPhase.Outcome?
+    /// One line for the result card, e.g. "Opened a meeting link · 2:00 PM".
+    @Published private(set) var lastResult: String?
     private var planningAnnouncement: Task<Void, Never>?
     private var completedResults: [String] = []
     @Published private var mutationInFlight = false
@@ -148,6 +152,7 @@ import Combine
         wifi.reset(); wifiState = .inactive
         remainingActions = []; actionChoices = []; pendingAction = nil
         completedResults = []; waitingPrompt = nil
+        outcome = nil; lastResult = nil
         sourceRequest = cleaned
         typedProblem = ""; typedReply = ""; heardText = cleaned
         screen = .assistant; canRetry = false
@@ -262,6 +267,7 @@ import Combine
                     }
                 }
                 currentTurn = .init(text: ActionFeedback.completion(completedResults), kind: .completion)
+                outcome = .completed
                 if recentContext.count > 8 { recentContext.removeFirst(recentContext.count - 8) }
                 speak(currentTurn!)
             } catch let selection as ActionSelectionNeeded {
@@ -388,9 +394,8 @@ import Combine
         pendingAction = nil
         remainingActions = []; actionChoices = []; waitingPrompt = nil
         canRetry = false
-        let detail = completedResults.joined(separator: " ")
-        let uncertainty = mutationInFlight ? " An action was already in progress. Check its result before trying again." : ""
-        speak(.init(text: [detail, "I stopped the remaining steps." + uncertainty, "What else can I help with?"].filter { !$0.isEmpty }.joined(separator: " "), kind: .completion))
+        speak(.init(text: PanelCopy.stopped(completed: completedResults, actionWasInFlight: mutationInFlight), kind: .completion))
+        outcome = .stopped
     }
     func returnHome() {
         stop(); engine.reset()
@@ -399,6 +404,7 @@ import Combine
         backendLabel = ""; actionLog = []; retryOperation = nil; canRetry = false
         remainingActions = []; actionChoices = []; recentContext = []
         completedResults = []; waitingPrompt = nil
+        outcome = nil; lastResult = nil
         sessionSteps = []; sessionFailures = 0; sessionHelpPresses = 0; sessionRequest = nil
         activity = .idle; screen = .home
     }
@@ -454,6 +460,7 @@ import Combine
                 // Accessibility content deliberately stays out of the backend conversation.
                 completedResults.append(result)
                 currentTurn = AssistantTurn(text: ActionFeedback.completion(completedResults), kind: .completion)
+                outcome = .completed
                 speak(currentTurn!)
             } catch {
                 mutationInFlight = false
@@ -470,7 +477,11 @@ import Combine
         let reply = ContextualReply.normalized(text)
         guard !reply.isEmpty else {
             if isAwaitingReply { repeatInstruction() }
-            else { drainCaregiverAnnouncements() }
+            else {
+                // Didn't catch it: say so, and the next tap or fn press simply tries again.
+                speak(.init(text: PanelCopy.didntCatch, kind: .question))
+                outcome = .didntCatch
+            }
             return
         }
         if !isWiFiFlow && !isTelehealthDemo {
@@ -555,7 +566,7 @@ import Combine
             return
         }
         guard canListen else { return }
-        stopSpeech(); activity = .listening; heardText = ""
+        stopSpeech(); activity = .listening; heardText = ""; outcome = nil
         listeningID = UUID()
         let id = listeningID
         listenTask = Task { [weak self] in
@@ -685,9 +696,16 @@ import Combine
 // MARK: - Onboarding and links (M1)
 extension VoiceAssistantViewModel {
     /// Reads a short line aloud (onboarding prompts, connection confirmations).
-    func say(_ text: String) {
-        guard !isPreparing, !isListening else { return }
-        speak(AssistantTurn(text: text, kind: .reassurance))
+    func say(_ text: String, then: (() -> Void)? = nil) {
+        guard !isPreparing, !isListening else { then?(); return }
+        speak(AssistantTurn(text: text, kind: .reassurance), onFinish: then)
+    }
+
+    /// Hiding the panel is silent: stop any speech (and any listening) in progress. Work keeps going.
+    func hidePanel() {
+        if isListening { cancelListening() }
+        stopSpeech()
+        if activity == .speaking { activity = .idle }
     }
 
     /// mamo://pair?code=… from the download page or the family's message. Never pairs by itself.
@@ -750,6 +768,7 @@ extension VoiceAssistantViewModel {
 
     func recordCompleted(_ actions: [ComputerAction]) {
         sessionSteps += actions.map(\.safeLogDescription)
+        lastResult = CareTriggers.summary(for: actions).title + " · " + Date().formatted(date: .omitted, time: .shortened)
         guard careLink.isPaired else { return }
         let summary = CareTriggers.summary(for: actions)
         careLink.record(CareActivityEvent(kind: CareTriggers.activityKind(for: actions.map(\.type)), title: summary.title, detail: summary.detail))
