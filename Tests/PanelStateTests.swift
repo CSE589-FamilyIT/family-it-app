@@ -49,9 +49,9 @@ import Testing
 }
 
 @Test @MainActor func labelUnderTheButtonMatchesTheSpec() {
-    #expect(PanelPhase.ready.label == "Tap or press fn to talk")
-    #expect(PanelPhase.result.label == "Tap or press fn to talk")
-    #expect(PanelPhase.listening(answering: false).label == "Listening… press fn when done")
+    #expect(PanelPhase.ready.label == "Tap or hold fn to talk")
+    #expect(PanelPhase.result.label == "Tap or hold fn to talk")
+    #expect(PanelPhase.listening(answering: false).label == "Listening… let go of fn to send")
     #expect(PanelPhase.listening(answering: true).label == "Listening for your answer…")
     #expect(PanelPhase.working.label == "Working… tap to stop")
     #expect(PanelPhase.asking.label == "Say your answer, or pick one")
@@ -78,7 +78,7 @@ import Testing
 }
 
 @Test @MainActor func copySpellsFnForSpeechAndNamesTheFamily() {
-    #expect(PanelCopy.spoken(PanelCopy.welcome) == "Try it: tap the button or press F N, and tell me what you need.")
+    #expect(PanelCopy.spoken(PanelCopy.welcome) == "Try it: hold F N and tell me what you need, then let go. Or tap the button.")
     #expect(PanelCopy.splashTitle(person: "Meggie") == "Hi Meggie! I'm Mamo.")
     #expect(PanelCopy.splashSpoken(person: "Meggie", family: "Danny") == "Hi Meggie! I'm Mamo. Danny sent me to help you.")
     #expect(PanelCopy.splashCard(family: nil) == "Your family sent me to help you with your computer.")

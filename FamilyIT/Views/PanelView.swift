@@ -381,7 +381,7 @@ extension ListeningBars {
     }
 }
 
-/// The label under the big button, with "fn" drawn as a keycap: "Tap or press [fn] to talk".
+/// The label under the big button, with "fn" drawn as a keycap: "Tap or hold [fn] to talk".
 private struct FnLabel: View {
     let text: String
     var body: some View {
