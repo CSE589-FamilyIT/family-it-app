@@ -38,10 +38,10 @@ import Testing
     #expect(plan.actions.count == 1)
     #expect(plan.actions[0].type == .useComputer)
     #expect(plan.actions[0].text == "make the text bigger in Safari, then open Notes")
-    #expect(!plan.actions[0].opensOnly) // Always asks the person first.
+    #expect(!plan.actions[0].opensOnly) // Not a plain open; it runs right away because the request is the permission.
     #expect(ActionRouter.route("Can you take over and turn on captions in Zoom")?.actions.first?.type == .useComputer)
     #expect(throws: GuidanceError.self) { try ComputerAction(type: .useComputer, application: "Zoom", text: "x").validated() }
-    #expect(throws: GuidanceError.self) { try ComputerAction(type: .useComputer, text: String(repeating: "a", count: 501)).validated() }
+    #expect(throws: GuidanceError.self) { try ComputerAction(type: .useComputer, text: String(repeating: "a", count: 1001)).validated() }
     #expect(ActionPlanner.schema.contains("use_computer"))
 }
 
@@ -148,4 +148,41 @@ func liveClaudeClicksTheButtonOnAFakeScreen() async throws {
     #expect(envelope["is_error"] as? Bool == false)
     let click = try #require(clicks.first)
     #expect(button.insetBy(dx: -10, dy: -10).contains(click))
+}
+
+@MainActor @Test func blockListCoversScamToolsShellsAndPasswordApps() throws {
+    for app in ["Terminal", "AnyDesk", "TeamViewer", "Shortcuts", "Activity Monitor", "Disk Utility", "Keychain Access"] {
+        #expect(DesktopController.isBlockedApp(named: app), "\(app)")
+    }
+    for app in ["Safari", "Notes", "Mail", "Zoom"] { #expect(!DesktopController.isBlockedApp(named: app), "\(app)") }
+    // Finder deletion and force quit, whatever the order of modifiers.
+    for combo in ["cmd+backspace", "shift+cmd+delete", "cmd+option+esc"] {
+        let parsed = try KeyCombo.parse(combo)
+        #expect(DesktopController.blockedKeyCombos.contains { $0.key == parsed.key && $0.flags == parsed.flags }, "\(combo)")
+    }
+    // System Settings pages are blocked by name in every language the Mac has, not only English.
+    #expect(DesktopController.blockedWindowTitles.contains("Privacy & Security"))
+    #expect(DesktopController.blockedWindowTitles.count > DesktopController.blockedWindowTitlesEnglish.count)
+}
+
+@Test func questionsNeverAskThePersonToSayASecret() {
+    #expect(ComputerUseAgent.asksForSecret("What is your password?"))
+    #expect(ComputerUseAgent.asksForSecret("Can you read me the code they sent?"))
+    #expect(!ComputerUseAgent.asksForSecret("Please type your password into the box, then say done."))
+    #expect(!ComputerUseAgent.asksForSecret("Which insurance company is it, Blue Cross or Aetna?"))
+    #expect(ComputerUseAgent.tools.contains { $0.name == "ask_person" })
+}
+
+@MainActor @Test func computerUseQuestionIsAnsweredByTheNextThingSaid() async throws {
+    let link = CareLink(baseURL: URL(string: "http://localhost/device-api")!, transport: FakeCareServer(),
+                        secrets: MemoryCareSecretStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let vm = VoiceAssistantViewModel(speaksResponses: false, enableHoverGuide: false, careLink: link)
+    // Called directly: other tests' view models also register ComputerUseAgent.askPerson in parallel.
+    let answer = Task { await vm.askDuringComputerUse("Which insurance company is it?") }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(vm.computerQuestion == "Which insurance company is it?")
+    #expect(vm.canListen)
+    vm.cancelComputerQuestion()
+    #expect(await answer.value == nil)
+    #expect(vm.computerQuestion == nil)
 }

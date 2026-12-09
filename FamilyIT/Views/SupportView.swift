@@ -29,7 +29,7 @@ struct PreferencesView: View {
     var body: some View {
         Form {
             Section("Let Mamo use the computer") {
-                Text("Say “use the computer to…” and Mamo can click, type and scroll for you, after you say continue. Press Esc any time to stop. Mamo never types passwords or changes privacy settings.")
+                Text("Ask Mamo to do something on the screen, like “use the computer to check my insurance claim”, and it clicks, types and scrolls for you. If it needs a detail, it asks out loud; hold fn to answer. You type passwords and press any final pay or submit button yourself. Press Esc any time to stop. Screenshots go to Claude (Anthropic) while it works.")
                     .font(.callout).foregroundStyle(.secondary)
                 permissionRow("Accessibility (mouse and keyboard)", granted: computerAccess.accessibility) {
                     _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)

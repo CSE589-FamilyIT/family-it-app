@@ -56,14 +56,15 @@ struct PanelView: View {
             Spacer(minLength: 0)
             if phase != .splash {
                 Button(action: model.openSettings) {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 17, weight: .bold))
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 18, weight: .semibold))
                         .frame(width: 40, height: 40)
                 }
                 .buttonStyle(MamoFillButtonStyle(fill: .white, pressed: MamoColors.sand, shape: Circle()))
                 .frame(width: 48, height: 48)
-                .accessibilityLabel("Settings")
+                .keyboardShortcut(",", modifiers: .command)
                 .help("Settings")
+                .accessibilityLabel("Settings")
             }
             Button(action: model.hide) {
                 Image(systemName: "xmark")
@@ -126,7 +127,7 @@ struct PanelView: View {
         default:
             if !assistant.heardText.isEmpty { youLine(assistant.heardText) }
             if let line = turnText { mamoLine(line) }
-            else if phase == .ready { mamoLine(PanelCopy.ready) }
+            else if phase == .ready { mamoLine(assistant.isOnline ? PanelCopy.ready : PanelCopy.readyOffline) }
             extras(phase)
         }
     }
@@ -392,7 +393,7 @@ extension ListeningBars {
     }
 }
 
-/// The label under the big button, with "fn" drawn as a keycap: "Tap or press [fn] to talk".
+/// The label under the big button, with "fn" drawn as a keycap: "Tap or hold [fn] to talk".
 private struct FnLabel: View {
     let text: String
     var body: some View {

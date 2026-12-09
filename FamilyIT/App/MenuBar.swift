@@ -82,15 +82,21 @@ enum PushToTalkController {
 
 /// Watches the fn (🌐) key system-wide. Reads only modifier changes and whether another key was pressed during a
 /// press; typed characters are never inspected or stored.
+///
+/// Hold fn to talk: `holdBegan` fires once fn has been held briefly on its own, `holdEnded` when it's let go.
+/// A quick tap (released before that) is `tapped`. If another key joins the press (fn+arrow, fn+F-key),
+/// nothing fires, or `holdCancelled` if the hold had already begun.
 @MainActor final class FnKeyMonitor {
-    /// `tapped` fires when fn is released without another key joining it (so fn+arrow, fn+F-key never count).
-    enum Event { case tapped }
+    enum Event { case holdBegan, holdEnded, holdCancelled, tapped }
     private static let fnKeyCode: UInt16 = 63
+    /// Long enough that fn+arrow shortcuts never start listening; short enough to feel instant.
+    static let holdDelay: Duration = .milliseconds(150)
 
     var onEvent: ((Event) -> Void)?
     private var globalMonitor: Any?
     private var localMonitor: Any?
-    private var pressedAt: Date?
+    private var pressID: UUID?
+    private var holding = false
     private var combined = false
 
     func start() {
@@ -105,24 +111,38 @@ enum PushToTalkController {
         }
     }
 
-    private func handle(type: NSEvent.EventType, keyCode: UInt16, fnDown: Bool) {
+    func handle(type: NSEvent.EventType, keyCode: UInt16, fnDown: Bool) {
         switch type {
         case .keyDown:
-            if pressedAt != nil { combined = true }
+            if pressID != nil { joinedByAnotherKey() }
         case .flagsChanged:
             guard keyCode == Self.fnKeyCode else {
-                if pressedAt != nil { combined = true } // another modifier joined the fn press
+                if pressID != nil { joinedByAnotherKey() } // another modifier joined the fn press
                 return
             }
-            if fnDown, pressedAt == nil {
-                pressedAt = Date()
-                combined = false
-            } else if !fnDown, pressedAt != nil {
-                pressedAt = nil
-                if !combined { onEvent?(.tapped) }
+            if fnDown, pressID == nil {
+                let id = UUID()
+                pressID = id; holding = false; combined = false
+                Task { [weak self] in
+                    try? await Task.sleep(for: Self.holdDelay)
+                    guard let self, pressID == id, !combined else { return }
+                    holding = true
+                    onEvent?(.holdBegan)
+                }
+            } else if !fnDown, pressID != nil {
+                pressID = nil
+                guard !combined else { return }
+                onEvent?(holding ? .holdEnded : .tapped)
+                holding = false
             }
         default:
             break
         }
+    }
+
+    private func joinedByAnotherKey() {
+        guard !combined else { return }
+        combined = true
+        if holding { holding = false; onEvent?(.holdCancelled) }
     }
 }

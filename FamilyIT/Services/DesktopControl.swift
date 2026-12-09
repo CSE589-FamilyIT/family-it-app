@@ -104,14 +104,73 @@ nonisolated enum KeyCombo {
     /// Stamped on every event Mamo posts, so the Esc-to-stop monitor can tell them from the person's keys.
     nonisolated static let eventMarker: Int64 = 0x4D414D4F // "MAMO"
 
-    /// Apps Mamo never clicks or types into.
+    /// Apps Mamo never opens, clicks or types into: shells and code tools, password managers, remote-control
+    /// apps scammers ask people to install, installers, and system tools that can run scripts or erase disks.
     static let blockedBundleIDs: Set<String> = [
-        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+        // Shells, scripting and developer tools
+        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "dev.warp.Warp", "com.mitchellh.ghostty",
+        "org.alacritty", "net.kovidgoyal.kitty", "co.zeit.hyper", "com.github.wez.wezterm", "com.apple.ScriptEditor2",
+        "com.apple.Automator", "com.apple.shortcuts", "com.apple.dt.Xcode", "com.microsoft.VSCode",
+        "com.todesktop.230313mzl4w4u92", "com.sublimetext.4", "com.panic.Nova",
+        // Passwords and keys
         "com.apple.keychainaccess", "com.apple.Passwords", "com.1password.1password", "com.agilebits.onepassword7",
-        "com.apple.ScriptEditor2", "com.apple.Automator"
+        "com.agilebits.onepassword-osx", "com.bitwarden.desktop", "com.lastpass.LastPass", "com.dashlane.dashlanephonefinal",
+        "com.dashlane.Dashlane", "org.keepassxc.keepassxc", "in.sinew.Enpass-Desktop", "com.nordpass.macos.NordPass",
+        // Remote control (common in tech-support scams)
+        "com.teamviewer.TeamViewer", "com.philandro.anydesk", "com.apple.ScreenSharing", "com.logmein.GoToAssist",
+        "com.splashtop.Splashtop-Streamer", "com.connectwise.ScreenConnect", "com.rustdesk.RustDesk",
+        // System tools: installers, disks, processes, accounts
+        "com.apple.installer", "com.apple.DiskUtility", "com.apple.ActivityMonitor", "com.apple.MigrationAssistant",
+        "com.apple.BootCampAssistant", "com.apple.DirectoryUtility", "com.apple.KeychainCircle", "com.apple.Console"
     ]
-    /// System Settings windows Mamo never touches.
-    static let blockedWindowTitles = ["Privacy & Security", "Users & Groups", "Passwords", "Login Items", "Touch ID & Password", "Lock Screen"]
+    nonisolated static let systemSettingsBundleID = "com.apple.systempreferences"
+    /// System Settings pages Mamo never touches, by their ExtensionKit bundle; titles come from each bundle in every language.
+    static let blockedSettingsExtensions = ["SecurityPrivacyExtension", "UsersGroups", "LoginItems", "Touch ID & Password",
+                                            "LockScreen", "Sharing", "InternetAccountsSettingsExtension", "PasswordsSettingsExtension",
+                                            "FileVault", "AppleIDSettings"]
+    /// English fallbacks (also catch pages whose bundle isn't found on this macOS version).
+    static let blockedWindowTitlesEnglish = ["Privacy & Security", "Users & Groups", "Passwords", "Login Items",
+                                             "Touch ID & Password", "Lock Screen", "Sharing", "Internet Accounts", "FileVault"]
+    /// Every blocked page title in every language this Mac has, loaded once.
+    static let blockedWindowTitles: [String] = {
+        var titles = Set(blockedWindowTitlesEnglish)
+        for name in blockedSettingsExtensions {
+            let url = URL(fileURLWithPath: "/System/Library/ExtensionKit/Extensions/\(name).appex")
+            guard let bundle = Bundle(url: url) else { continue }
+            for key in ["CFBundleDisplayName", "CFBundleName"] {
+                if let value = bundle.localizedInfoDictionary?[key] as? String { titles.insert(value) }
+            }
+            if let path = bundle.path(forResource: "InfoPlist", ofType: "loctable"),
+               let table = NSDictionary(contentsOfFile: path) as? [String: [String: Any]] {
+                for strings in table.values {
+                    if let value = strings["CFBundleDisplayName"] as? String { titles.insert(value) }
+                }
+            }
+        }
+        return titles.filter { $0.count >= 4 }.sorted()
+    }()
+    /// Keys that delete files in Finder (Move to Trash, Empty Trash) or force-quit.
+    static let blockedKeyCombos: [(key: CGKeyCode, flags: CGEventFlags)] = [
+        (51, .maskCommand), (51, [.maskCommand, .maskShift]), (51, [.maskCommand, .maskShift, .maskAlternate]),
+        (51, [.maskCommand, .maskAlternate]), (117, .maskCommand), (53, [.maskCommand, .maskAlternate])
+    ]
+
+    /// Set by Esc: stops typing and dragging mid-way, not just between tool calls.
+    static var cancelled = false
+
+    /// Whether `name` is one of the blocked apps, by its installed name.
+    static func isBlockedApp(named name: String) -> Bool {
+        let wanted = name.lowercased().replacingOccurrences(of: ".app", with: "").trimmingCharacters(in: .whitespaces)
+        let blockedNames: Set<String> = ["terminal", "keychain access", "passwords", "1password", "script editor", "automator",
+                                         "shortcuts", "activity monitor", "disk utility", "teamviewer", "anydesk",
+                                         "screen sharing", "installer", "migration assistant", "xcode", "console"]
+        if blockedNames.contains(wanted) { return true }
+        for id in blockedBundleIDs {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
+            if url.deletingPathExtension().lastPathComponent.lowercased() == wanted { return true }
+        }
+        return false
+    }
 
     private(set) var geometry: ScreenGeometry?
     private let systemWide = AXUIElementCreateSystemWide()
@@ -189,6 +248,7 @@ nonisolated enum KeyCombo {
         post(mouseType: .mouseMoved, at: start, button: .left, flags: [])
         post(mouseType: .leftMouseDown, at: start, button: .left, flags: [])
         for step in 1...12 {
+            if Self.cancelled { post(mouseType: .leftMouseUp, at: start, button: .left, flags: []); throw CancellationError() }
             let t = Double(step) / 12
             post(mouseType: .leftMouseDragged, at: CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t), button: .left, flags: [])
             try await Task.sleep(for: .milliseconds(15))
@@ -229,12 +289,14 @@ nonisolated enum KeyCombo {
     // MARK: Keyboard
 
     func type(_ text: String) async throws {
-        try checkFocusedTarget()
         let lines = text.components(separatedBy: "\n")
         for (index, line) in lines.enumerated() {
+            // Return can move focus (submit a form, open an app from Spotlight): check again before every line.
+            try checkFocusedTarget()
             let units = Array(line.utf16)
             var start = 0
             while start < units.count {
+                if Self.cancelled { throw CancellationError() }
                 let chunk = Array(units[start..<min(start + 16, units.count)])
                 for down in [true, false] {
                     guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
@@ -251,7 +313,12 @@ nonisolated enum KeyCombo {
 
     func press(_ combo: String, repeat count: Int) throws {
         let (key, flags) = try KeyCombo.parse(combo)
-        try checkFrontmostApp()
+        let modifiers = flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        if Self.blockedKeyCombos.contains(where: { $0.key == key && $0.flags == modifiers }) {
+            throw DesktopError("That shortcut deletes files or force-quits apps. Mamo doesn’t do that; ask the person.")
+        }
+        // Same checks as typing: keys can type a password one letter at a time or flip a blocked setting.
+        try checkFocusedTarget()
         for _ in 0..<max(1, min(count, 20)) {
             for down in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down) else { continue }
@@ -264,11 +331,38 @@ nonisolated enum KeyCombo {
     // MARK: Hard blocks
 
     private func checkTarget(at point: CGPoint) throws {
+        // The window under the point, from the window server: works even where Accessibility can't read the app.
+        if let owner = Self.windowOwner(at: point) {
+            if owner == ProcessInfo.processInfo.processIdentifier { throw DesktopError("That is Mamo’s own window. Mamo can’t press its own buttons.") }
+            try checkApp(NSRunningApplication(processIdentifier: owner))
+        }
         var found: AXUIElement?
         guard AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &found) == .success, let element = found else {
-            return // Nothing readable there (desktop, some games): allow.
+            return // Accessibility can't read it (desktop, some games); the window owner was checked above.
         }
         try check(element)
+        if string(element, kAXSubroleAttribute) == "AXTrashDockItem" {
+            throw DesktopError("That is the Trash. Mamo doesn’t delete files; ask the person.")
+        }
+    }
+
+    /// Process that owns the frontmost normal window containing `point` (global top-left coordinates).
+    private static func windowOwner(at point: CGPoint) -> pid_t? {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        for window in windows {
+            guard let layer = window[kCGWindowLayer as String] as? Int, layer == 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t else { continue }
+            let rect = CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
+            if rect.contains(point) { return pid }
+        }
+        return nil
+    }
+
+    private func checkApp(_ app: NSRunningApplication?) throws {
+        if Self.blockedBundleIDs.contains(app?.bundleIdentifier ?? "") {
+            throw DesktopError("Mamo doesn’t control \(app?.localizedName ?? "that app"). Ask the person to do this step themselves.")
+        }
     }
 
     private func checkFocusedTarget() throws {
@@ -282,19 +376,17 @@ nonisolated enum KeyCombo {
     private func checkFrontmostApp() throws {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { return } // Keys go to the app below Mamo's panel.
-        if Self.blockedBundleIDs.contains(app.bundleIdentifier ?? "") {
-            throw DesktopError("Mamo doesn’t control \(app.localizedName ?? "that app"). Ask the person to do this step themselves.")
-        }
+        try checkApp(app)
     }
 
     private func check(_ element: AXUIElement) throws {
         var pid: pid_t = 0
+        var isSystemSettings = false
         if AXUIElementGetPid(element, &pid) == .success {
             if pid == ProcessInfo.processInfo.processIdentifier { throw DesktopError("That is Mamo’s own window. Mamo can’t press its own buttons.") }
             let app = NSRunningApplication(processIdentifier: pid)
-            if Self.blockedBundleIDs.contains(app?.bundleIdentifier ?? "") {
-                throw DesktopError("Mamo doesn’t control \(app?.localizedName ?? "that app"). Ask the person to do this step themselves.")
-            }
+            try checkApp(app)
+            isSystemSettings = app?.bundleIdentifier == Self.systemSettingsBundleID
         }
         if string(element, kAXSubroleAttribute) == kAXSecureTextFieldSubrole {
             throw DesktopError("That is a password field. Mamo never enters passwords. Ask the person to type it themselves.")
@@ -302,7 +394,7 @@ nonisolated enum KeyCombo {
         var window: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &window) == .success,
            let window, CFGetTypeID(window) == AXUIElementGetTypeID(),
-           let title = string(window as! AXUIElement, kAXTitleAttribute),
+           isSystemSettings, let title = string(window as! AXUIElement, kAXTitleAttribute),
            Self.blockedWindowTitles.contains(where: { title.localizedCaseInsensitiveContains($0) }) {
             throw DesktopError("Mamo doesn’t change \(title) settings. Ask the person or their family to do this step.")
         }

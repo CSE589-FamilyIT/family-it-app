@@ -98,15 +98,12 @@ import Testing
     let link = try await makeCareLink(server: server)
     let planner = ActionPlanner()
     planner.careLink = link
-    do {
-        let plan = try await planner.plan("Check my email", context: "")
-        // Codex or Claude is signed in on this Mac: the request fell back to it.
-        #expect(!plan.actions.isEmpty || !plan.reply.isEmpty)
-        #expect(planner.backendLabel != "Mamo assistant")
-    } catch {
-        // Nothing signed in on this Mac: a plain explanation, not the server's 503 text.
-        #expect(error.localizedDescription.hasPrefix("Mamo’s assistant isn’t available right now"))
-    }
+    planner.isOnline = { true }
+    // Falls back to Codex/Claude, Apple's on-device model, or plain help: always an answer, never the 503 text.
+    let plan = try await planner.plan("Check my email", context: "")
+    #expect(!plan.actions.isEmpty || !plan.reply.isEmpty)
+    #expect(!plan.reply.contains("not configured"))
+    #expect(planner.backendLabel != "Mamo assistant")
     #expect(server.bodies("/assist/plan").count == 1)
     #expect(ActionPlanner.hostedUnavailable(CareLinkError(status: 503, message: "")))
     #expect(ActionPlanner.hostedUnavailable(URLError(.notConnectedToInternet)))

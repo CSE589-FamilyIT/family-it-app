@@ -1,0 +1,279 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// Small status bar that drops out of the MacBook camera notch when fn is used while the Mamo panel is closed,
+/// so talking to Mamo never covers the app being used. Macs without a notch get the same pill just below the
+/// menu bar. Tapping it opens the full panel.
+@MainActor final class NotchOverlay: ObservableObject {
+    @Published private(set) var isShown = false
+    @Published var handsFree = false
+    @Published private(set) var geometry = Geometry(hasNotch: false, notchWidth: 0, notchHeight: 0)
+
+    struct Geometry: Equatable {
+        var hasNotch: Bool
+        var notchWidth: CGFloat
+        var notchHeight: CGFloat
+        var expandedWidth: CGFloat { max(400, notchWidth + 140) }
+    }
+
+    private static let panelSize = NSSize(width: 480, height: 260)
+    private var panel: NotchPanel?
+    private weak var assistant: VoiceAssistantViewModel?
+    private var openMain: (() -> Void)?
+    private var observation: AnyCancellable?
+    private var hideWork: DispatchWorkItem?
+
+    func attach(_ assistant: VoiceAssistantViewModel, openMain: @escaping () -> Void) {
+        self.assistant = assistant
+        self.openMain = openMain
+        // objectWillChange fires before the new value lands, so evaluate on the next turn of the run loop.
+        observation = assistant.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.evaluate() }
+        }
+    }
+
+    func show() {
+        guard let assistant else { return }
+        let panel = self.panel ?? makePanel(assistant)
+        self.panel = panel
+        place(panel)
+        hideWork?.cancel()
+        panel.orderFrontRegardless()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { isShown = true }
+    }
+
+    func hide() {
+        hideWork?.cancel()
+        withAnimation(.easeIn(duration: 0.2)) { isShown = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self, !isShown else { return }
+            panel?.orderOut(nil)
+        }
+    }
+
+    func openMamo() {
+        hide()
+        openMain?()
+    }
+
+    /// Keeps the panel up while Mamo is busy; tucks it away once the answer has had time to be read.
+    private func evaluate() {
+        guard isShown, let assistant else { return }
+        switch assistant.activity {
+        case .listening, .preparing, .speaking:
+            hideWork?.cancel()
+        case .error:
+            scheduleHide(after: 6)
+        case .idle:
+            let text = assistant.currentTurn?.text ?? ""
+            if text.isEmpty && assistant.heardText.isEmpty { scheduleHide(after: 0.4) } // cancelled or nothing heard
+            else { scheduleHide(after: Self.needsYou(assistant) || Self.asksSomething(assistant) ? 15 : 6) }
+        }
+    }
+
+    private func scheduleHide(after seconds: TimeInterval) {
+        hideWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.hide() }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    /// Mamo is waiting on a click only the full panel offers: a choice, a confirmation, or Wi-Fi steps.
+    static func needsYou(_ assistant: VoiceAssistantViewModel) -> Bool {
+        guard !assistant.isPreparing, !assistant.isListening else { return false }
+        return !assistant.actionChoices.isEmpty || assistant.hasPendingAction || assistant.isWiFiFlow
+    }
+
+    /// A question or instructions: answered by holding fn again, so it stays up longer than a plain "Done".
+    static func asksSomething(_ assistant: VoiceAssistantViewModel) -> Bool {
+        guard !assistant.isPreparing, !assistant.isListening, let kind = assistant.currentTurn?.kind else { return false }
+        return kind == .question || kind == .instruction
+    }
+
+    private func makePanel(_ assistant: VoiceAssistantViewModel) -> NotchPanel {
+        let panel = NotchPanel(size: Self.panelSize)
+        let host = NSHostingView(rootView: NotchView(overlay: self, assistant: assistant))
+        host.frame = NSRect(origin: .zero, size: Self.panelSize)
+        host.autoresizingMask = [.width, .height]
+        panel.contentView = host
+        return panel
+    }
+
+    /// Uses the screen under the pointer, hugging the notch when that screen has one.
+    private func place(_ panel: NSPanel) {
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
+        let size = Self.panelSize
+        if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            geometry = Geometry(hasNotch: true, notchWidth: screen.frame.width - left.width - right.width,
+                                notchHeight: screen.safeAreaInsets.top)
+            panel.setFrame(NSRect(x: screen.frame.midX - size.width / 2, y: screen.frame.maxY - size.height,
+                                  width: size.width, height: size.height), display: false)
+        } else {
+            geometry = Geometry(hasNotch: false, notchWidth: 0, notchHeight: 0)
+            panel.setFrame(NSRect(x: screen.frame.midX - size.width / 2, y: screen.visibleFrame.maxY - 8 - size.height,
+                                  width: size.width, height: size.height), display: false)
+        }
+    }
+}
+
+/// Borderless, non-activating panel above the menu bar. Never takes focus from the app being used; transparent
+/// areas pass clicks through.
+final class NotchPanel: NSPanel {
+    init(size: NSSize) {
+        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        isMovable = false
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+    }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+struct NotchView: View {
+    @ObservedObject var overlay: NotchOverlay
+    @ObservedObject var assistant: VoiceAssistantViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let geometry = overlay.geometry
+        VStack(spacing: 0) {
+            island(geometry)
+                .scaleEffect(overlay.isShown ? 1 : 0.3, anchor: .top)
+                .opacity(overlay.isShown ? 1 : 0)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func island(_ geometry: NotchOverlay.Geometry) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: geometry.hasNotch ? 0 : 22,
+                                           bottomLeadingRadius: 22, bottomTrailingRadius: 22,
+                                           topTrailingRadius: geometry.hasNotch ? 0 : 22)
+        return VStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 14) {
+                indicator.frame(width: 30, height: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 16, weight: .semibold))
+                    if !detail.isEmpty {
+                        Text(detail).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).lineLimit(5)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if NotchOverlay.needsYou(assistant) {
+                Button(action: overlay.openMamo) {
+                    Text("Open Mamo").font(.system(size: 14, weight: .semibold)).foregroundStyle(.black)
+                        .padding(.horizontal, 18).padding(.vertical, 7)
+                        .background(.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 22)
+        .padding(.top, geometry.notchHeight + 10)
+        .padding(.bottom, 16)
+        .frame(width: geometry.expandedWidth)
+        .background(.black, in: shape)
+        .contentShape(shape)
+        .onTapGesture(perform: overlay.openMamo)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens Mamo")
+    }
+
+    @ViewBuilder private var indicator: some View {
+        if assistant.computerQuestion != nil, !assistant.isListening {
+            Image(systemName: "questionmark.bubble.fill").font(.system(size: 20)).foregroundStyle(.orange)
+        } else {
+            activityIndicator
+        }
+    }
+
+    @ViewBuilder private var activityIndicator: some View {
+        switch assistant.activity {
+        case .listening:
+            ListeningBars(animated: !reduceMotion)
+        case .preparing:
+            WhiteSpinner(animated: !reduceMotion)
+        case .error:
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 20)).foregroundStyle(.yellow)
+        case .idle, .speaking:
+            if NotchOverlay.needsYou(assistant) {
+                Image(systemName: "hand.raised.fill").font(.system(size: 20)).foregroundStyle(.orange)
+            } else {
+                ZStack {
+                    MamoRockShape().fill(.white)
+                    MamoFaceShape().fill(.black)
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        if assistant.computerQuestion != nil, !assistant.isListening { return "Mamo has a question" }
+        switch assistant.activity {
+        case .listening: return "Listening…"
+        case .preparing: return "Working on it…"
+        case .error: return "Something went wrong"
+        case .idle, .speaking:
+            if NotchOverlay.needsYou(assistant) { return "Mamo needs you" }
+            if NotchOverlay.asksSomething(assistant) { return "Mamo" }
+            return (assistant.currentTurn?.text ?? "").isEmpty ? "Working on it…" : "Done"
+        }
+    }
+
+    private var detail: String {
+        if let question = assistant.computerQuestion, !assistant.isListening { return question + "\nHold fn to answer." }
+        switch assistant.activity {
+        case .listening:
+            if !assistant.heardText.isEmpty { return String(assistant.heardText.suffix(90)) }
+            return overlay.handsFree ? "Press fn again to send" : "Let go of fn to send"
+        case .preparing:
+            return assistant.currentTurn?.text ?? ""
+        case .error(let message):
+            return message
+        case .idle, .speaking:
+            return assistant.currentTurn?.text ?? ""
+        }
+    }
+}
+
+/// The system spinner draws grey on black; this one stays white.
+private struct WhiteSpinner: View {
+    let animated: Bool
+    var body: some View {
+        TimelineView(.animation(paused: !animated)) { context in
+            let angle = animated ? context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360 : 0
+            Circle().trim(from: 0.08, to: 0.78)
+                .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .frame(width: 20, height: 20)
+                .rotationEffect(.degrees(angle))
+        }
+    }
+}
+
+private struct ListeningBars: View {
+    let animated: Bool
+    var body: some View {
+        TimelineView(.animation(paused: !animated)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 3) {
+                ForEach(0..<5, id: \.self) { index in
+                    let phase = sin(time * 7 + Double(index) * 0.9)
+                    Capsule().fill(.white)
+                        .frame(width: 3.5, height: animated ? 8 + 14 * CGFloat((phase + 1) / 2) : 14)
+                }
+            }
+        }
+    }
+}

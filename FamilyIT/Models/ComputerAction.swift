@@ -65,7 +65,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .shareSummary:
             guard let application, Self.isSafeRecipient(application), element == nil, text == nil else { throw GuidanceError.unsafeAction }
         case .useComputer:
-            guard application == nil, element == nil, let text, Self.isSafeText(text, maximum: 500) else { throw GuidanceError.unsafeAction }
+            guard application == nil, element == nil, let text, Self.isSafeText(text, maximum: 1000) else { throw GuidanceError.unsafeAction }
         }
         return self
     }

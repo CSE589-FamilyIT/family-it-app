@@ -59,6 +59,10 @@ import SwiftUI
     private let panel = MamoPanelWindow(size: MamoPanelController.size)
     private let menu: MamoStatusMenu
     private let fnMonitor = FnKeyMonitor()
+    /// fn while the panel is closed: a small bar under the notch instead of the full panel.
+    private let notch = NotchOverlay()
+    /// This fn press started listening (so letting go, or a shortcut, ends it).
+    private var startedByHold = false
     private var escMonitor: Any?
     private var observation: AnyCancellable?
     private var settingsWindow: NSWindow?
@@ -85,15 +89,17 @@ import SwiftUI
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         model.hide = { [weak self] in self?.hide() }
+        // The panel floats above other windows, so step it aside while Settings is open.
+        model.openSettings = { [weak self] in self?.hide(); self?.openSettings() }
         menu.talk = { [weak self] in self?.show(listen: true) }
         menu.openSettings = { [weak self] in self?.openSettings() }
-        model.openSettings = { [weak self] in self?.openSettings() }
 
         // objectWillChange fires before the new value lands, so look on the next turn of the run loop.
         observation = assistant.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.assistantChanged() }
         }
-        fnMonitor.onEvent = { [weak self] _ in self?.fnTapped() }
+        fnMonitor.onEvent = { [weak self] in self?.fnEvent($0) }
+        notch.attach(assistant) { [weak self] in self?.show(keepConversation: true) }
         fnMonitor.start()
         MamoStatusMenu.promptForAccessibilityOnce()
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -115,10 +121,13 @@ import SwiftUI
 
     var isShown: Bool { panel.isVisible }
 
-    func show(listen: Bool = false, sayPrompt: Bool = false) {
+    /// `keepConversation`: opened from the notch bar, so show what it was showing instead of starting fresh.
+    /// Opening is silent: "Tell me what you need." is on screen, not spoken every time.
+    func show(listen: Bool = false, keepConversation: Bool = false) {
+        if notch.isShown { notch.hide() }
         if !isShown {
             // Reopening clears the last conversation, unless Mamo is still in the middle of something.
-            if model.intro == nil, model.phase.clearsOnReopen, assistant.onboarding.flow.isComplete {
+            if !keepConversation, model.intro == nil, model.phase.clearsOnReopen, assistant.onboarding.flow.isComplete {
                 assistant.returnHome()
             }
             place()
@@ -128,8 +137,6 @@ import SwiftUI
         if listen {
             model.intro = nil
             assistant.startListening()
-        } else if sayPrompt, assistant.onboarding.flow.isComplete, model.intro == nil {
-            assistant.say(PanelCopy.ready)
         }
         updateIcon()
     }
@@ -156,7 +163,7 @@ import SwiftUI
             return
         }
         if !isShown {
-            show(sayPrompt: true)
+            show()
         } else if model.phase.iconClickHides || !assistant.onboarding.flow.isComplete {
             hide()
         } else {
@@ -164,21 +171,45 @@ import SwiftUI
         }
     }
 
-    private func fnTapped() {
-        guard MamoStatusMenu.fnEnabled else { return }
-        guard model.intro != .splash else { return }
-        guard assistant.onboarding.flow.isComplete else {
-            if isShown { assistant.toggleListening() } // the setup's microphone check
-            return
+    /// Hold fn and talk; let go to send. A quick tap starts hands-free listening, and the next tap sends.
+    private func fnEvent(_ event: FnKeyMonitor.Event) {
+        guard MamoStatusMenu.fnEnabled, model.intro != .splash else { return }
+        switch event {
+        case .holdBegan:
+            startedByHold = false
+            guard !assistant.isListening else { return } // already listening hands-free: letting go sends
+            startedByHold = beginListening()
+        case .holdEnded:
+            startedByHold = false
+            assistant.finishListening()
+        case .holdCancelled:
+            // fn turned out to be part of a shortcut (fn+arrow): drop what this press started, send nothing.
+            if startedByHold { assistant.cancelListening() }
+            startedByHold = false
+        case .tapped:
+            if assistant.isListening { assistant.finishListening() }
+            else if beginListening() { notch.handsFree = true }
         }
-        if !isShown { show(listen: true); return }
-        let phase = model.phase
-        guard phase.acceptsFn else { return }
-        if case .listening = phase { assistant.finishListening() }
-        else {
+    }
+
+    /// Opens the panel if needed and starts listening. Returns whether listening started.
+    private func beginListening() -> Bool {
+        guard assistant.onboarding.flow.isComplete else {
+            if isShown { assistant.startListening() } // the setup's microphone check
+            return assistant.isListening
+        }
+        if !isShown {
+            // Panel closed: listen with the small notch bar so the app in use stays uncovered.
+            if model.intro == nil, model.phase.clearsOnReopen { assistant.returnHome() }
+            notch.handsFree = false
+            assistant.startListening()
+            if assistant.isListening { notch.show() }
+        } else {
+            guard model.phase.acceptsFn else { return false }
             model.intro = nil
             assistant.startListening()
         }
+        return assistant.isListening
     }
 
     private func escPressed() {
@@ -224,6 +255,8 @@ import SwiftUI
             }
         }
         wasOnboarded = onboarded
+        // Working on the screen with the panel tucked away: questions appear in the notch bar.
+        if assistant.computerQuestion != nil, !isShown, !notch.isShown { notch.show() }
     }
 
     private func updateIcon() {
