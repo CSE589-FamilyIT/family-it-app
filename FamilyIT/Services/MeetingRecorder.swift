@@ -21,9 +21,7 @@ import Foundation
     func start() async throws {
         guard !isRecording else { return }
         guard await AVCaptureDevice.requestAccess(for: .audio) else { throw AssistantFailure("Allow Microphone access to take meeting notes.") }
-        let speech = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
-        }
+        let speech = await Self.requestSpeechAuthorization()
         guard speech else { throw AssistantFailure("Allow Speech Recognition access to transcribe meeting notes.") }
         guard SFSpeechRecognizer(locale: Locale(identifier: "en-US"))?.supportsOnDeviceRecognition == true else {
             throw AssistantFailure("On-device English speech recognition is unavailable on this Mac.")
@@ -67,7 +65,7 @@ import Foundation
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { await stop(); throw AssistantFailure("No microphone is available.") }
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in mic.append(buffer) }
+        Self.installMicrophoneTap(on: input, format: format, transcriber: mic)
         self.engine = engine
         do {
             try engine.start()
@@ -78,6 +76,20 @@ import Foundation
             await stop()
             throw AssistantFailure("Meeting capture could not start. Check Microphone and Screen & System Audio Recording permissions.")
         }
+    }
+
+    // These callbacks run on system background threads (the permission answer, the audio thread). Closures
+    // written inside this main-actor class would be main-actor isolated, and Swift 6 traps when they're called
+    // off the main thread, crashing Mamo as soon as notes start. Creating them in nonisolated functions avoids it.
+    private nonisolated static func requestSpeechAuthorization() async -> Bool {
+        if SFSpeechRecognizer.authorizationStatus() == .authorized { return true }
+        return await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+        }
+    }
+
+    private nonisolated static func installMicrophoneTap(on input: AVAudioInputNode, format: AVAudioFormat, transcriber: MeetingTranscriber) {
+        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in transcriber.append(buffer) }
     }
 
     func stop() async {
