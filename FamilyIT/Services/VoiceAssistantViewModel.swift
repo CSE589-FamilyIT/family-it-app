@@ -216,7 +216,8 @@ import Combine
         planningAnnouncement = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard let self, token == ticket, isWorking else { return }
-            speak(.init(text: "I’m working on that.", kind: .reassurance), progress: true)
+            // Shown, not spoken: saying it before every answer got repetitive. The panel already shows "Working…".
+            currentTurn = .init(text: "I’m working on that.", kind: .reassurance)
         }
         task = Task { [weak self] in
             guard let self else { return }
