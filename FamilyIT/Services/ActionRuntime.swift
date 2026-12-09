@@ -112,6 +112,8 @@ extension ActionExecuting {
             try await prepareSummary()
             if !summarySaved { try await saveSummary() }
             return try await execute(.init(type: .sendMessage, application: recipient.destination, text: summary))
+        case .useComputer:
+            return .completed(try await ComputerUseAgent().run(task: action.text!))
         case .createNote:
             try await NativeScripts.createNote(title: action.element!, text: action.text!)
             return .completed("Created “\(action.element!)” in Notes.")

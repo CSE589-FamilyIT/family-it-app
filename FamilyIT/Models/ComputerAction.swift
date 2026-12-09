@@ -17,6 +17,7 @@ nonisolated enum ActionType: String, Codable, Sendable {
     case startRecording = "start_recording"
     case stopRecording = "stop_recording"
     case shareSummary = "share_summary"
+    case useComputer = "use_computer"
 }
 
 nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
@@ -63,6 +64,8 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
             guard application == nil, element == nil, text == nil else { throw GuidanceError.unsafeAction }
         case .shareSummary:
             guard let application, Self.isSafeRecipient(application), element == nil, text == nil else { throw GuidanceError.unsafeAction }
+        case .useComputer:
+            guard application == nil, element == nil, let text, Self.isSafeText(text, maximum: 500) else { throw GuidanceError.unsafeAction }
         }
         return self
     }
@@ -108,6 +111,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .startRecording: "Start meeting notes."
         case .stopRecording: "Stop and summarize meeting notes."
         case .shareSummary: "Share the visit summary with \(application ?? "")."
+        case .useComputer: "Mamo wants to use your screen, mouse and keyboard to: \(text ?? ""). Press Esc any time to stop."
         }
     }
     var safeLogDescription: String {
@@ -128,6 +132,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .startRecording: "Started meeting notes."
         case .stopRecording: "Stopped meeting notes."
         case .shareSummary: "Submitted the requested summary."
+        case .useComputer: "Operated the screen for a confirmed task."
         }
     }
 }

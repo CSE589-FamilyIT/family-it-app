@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import Contacts
+import ApplicationServices
 
 struct PreferencesView: View {
     @AppStorage("voiceEnabled") private var voiceEnabled = true
@@ -23,8 +24,32 @@ struct PreferencesView: View {
     @State private var alias = "my son"
     @State private var search = ""
     @State private var detail = ""
+    @State private var computerAccess = ComputerUseAccess.current
+    @State private var claudeSignedIn: Bool?
     var body: some View {
         Form {
+            Section("Let Mamo use the computer") {
+                Text("Say “use the computer to…” and Mamo can click, type and scroll for you, after you say continue. Press Esc any time to stop. Mamo never types passwords or changes privacy settings.")
+                    .font(.callout).foregroundStyle(.secondary)
+                permissionRow("Accessibility (mouse and keyboard)", granted: computerAccess.accessibility) {
+                    _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+                    openPrivacyPane("Privacy_Accessibility")
+                }
+                permissionRow("Screen Recording (seeing the screen)", granted: computerAccess.screenRecording) {
+                    CGRequestScreenCaptureAccess()
+                    openPrivacyPane("Privacy_ScreenCapture")
+                }
+                HStack {
+                    Label("Claude Code signed in on this Mac", systemImage: claudeSignedIn == true ? "checkmark.circle.fill" : "xmark.circle")
+                        .foregroundStyle(claudeSignedIn == true ? .green : .secondary)
+                    Spacer()
+                    if claudeSignedIn == nil { ProgressView().controlSize(.small) }
+                    else if claudeSignedIn == false { Text("Run “claude” in Terminal to sign in").font(.caption).foregroundStyle(.secondary) }
+                }
+                Button("Check again") { refreshComputerAccess() }
+                Text("After turning on Screen Recording, quit and reopen Mamo.").font(.caption).foregroundStyle(.secondary)
+            }
+            .task { refreshComputerAccess() }
             Section("Family connection") {
                 if careLink.isPaired {
                     Label("Connected. Your family is told when you ask for help, and can see a recap of what Mamo did.", systemImage: "person.2.fill")
@@ -173,6 +198,25 @@ struct PreferencesView: View {
             if !detail.isEmpty { Text(detail).font(.callout).textSelection(.enabled) }
         }.formStyle(.grouped).padding()
     }
+    private func permissionRow(_ title: String, granted: Bool, open: @escaping () -> Void) -> some View {
+        HStack {
+            Label(title, systemImage: granted ? "checkmark.circle.fill" : "xmark.circle")
+                .foregroundStyle(granted ? .green : .secondary)
+            Spacer()
+            if !granted { Button("Turn on…", action: open) }
+        }
+    }
+
+    private func openPrivacyPane(_ anchor: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") { NSWorkspace.shared.open(url) }
+    }
+
+    private func refreshComputerAccess() {
+        computerAccess = ComputerUseAccess.current
+        claudeSignedIn = nil
+        Task { claudeSignedIn = await BackendDiscovery.authenticated(.claude) }
+    }
+
     private func connect() {
         guard !pairing else { return }
         pairing = true

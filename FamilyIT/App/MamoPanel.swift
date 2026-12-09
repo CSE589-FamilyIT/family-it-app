@@ -7,6 +7,7 @@ import SwiftUI
     @Published var intro: PanelPhase.Intro?
     let assistant: VoiceAssistantViewModel
     var hide: () -> Void = {}
+    var openSettings: () -> Void = {}
 
     init(assistant: VoiceAssistantViewModel) {
         self.assistant = assistant
@@ -86,6 +87,7 @@ import SwiftUI
         model.hide = { [weak self] in self?.hide() }
         menu.talk = { [weak self] in self?.show(listen: true) }
         menu.openSettings = { [weak self] in self?.openSettings() }
+        model.openSettings = { [weak self] in self?.openSettings() }
 
         // objectWillChange fires before the new value lands, so look on the next turn of the run loop.
         observation = assistant.objectWillChange.sink { [weak self] _ in

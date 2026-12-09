@@ -57,6 +57,10 @@ nonisolated enum ActionRouter {
         if let note = captures(#"^(?:(?:can|could) you |please )?(?:create|make|write|save) (?:a )?note (?:called|named|titled) (.+?) (?:saying|with|:)\s*(.+)$"#, text) {
             return plan([.init(type: .createNote, element: note[0], text: note[1])])
         }
+        // Task text is opaque like message content: never split it into more commands.
+        if let task = captures(#"^(?:mamo,? )?(?:(?:can|could|would) you (?:please )?|please )?(?:use (?:the|my) (?:computer|mac|screen)|take over(?: the (?:computer|mouse|screen))?) (?:and |to )?(.+?)[.!?]*$"#, text) {
+            return plan([.init(type: .useComputer, text: task[0])])
+        }
         // Only split explicit sequencing outside message/note content.
         if let range = lower.range(of: " and then ") ?? lower.range(of: " then ") {
             let offset = lower.distance(from: lower.startIndex, to: range.lowerBound)
