@@ -109,7 +109,8 @@ The real workflow is flexible; it has no predetermined next act or hardcoded mee
 
 - Wi-Fi checks open settings and read CoreWLAN locally. Hidden/redacted network names are reported as unavailable. Joining a network remains a separate guided flow; passwords are entered only in System Settings.
 - Safari invitation lookup reads accessible URLs from the front Safari window, bounded by a time/node limit. It recognizes Zoom, Google Meet, and Teams meeting URLs. Multiple links produce a choice; inaccessible Gmail content produces an honest request to open/paste the link. It does not search the Gmail account or require Safari JavaScript automation.
-- Meeting notes capture **Zoom audio** with ScreenCaptureKit plus microphone audio with AVAudioEngine. Microphone, Speech Recognition, and Screen & System Audio Recording permissions are required. Joining a call never starts capture automatically.
+- Notes work for **any conversation**: in person (microphone) or a call in any app or browser (FaceTime, Zoom, Meet, Teams, WhatsApp, iPhone calls on the Mac). Mamo captures the microphone with AVAudioEngine plus everything the Mac plays (except Mamo) with ScreenCaptureKit. Say “take notes”, “record this call” or “take notes for my visit with Dr. Patel”. Without Screen & System Audio Recording permission, notes use the microphone only. Joining a call never starts capture automatically.
+- Notes are titled with who it was with or the call app and the date (“Notes with Dr. Patel – Dec 9, 2026”). Medications, measurements and follow-ups in a saved summary go into what Mamo remembers.
 - A persistent **Taking meeting notes** indicator and **Stop notes** control remain visible. Response speech is suppressed during recording. Headphones reduce duplicate transcription when the microphone would otherwise hear speaker audio.
 - English recognition runs on-device. Each audio source rolls its recognition requests every 45 seconds and retains late final updates by segment identifier. Notes include source labels and timestamps, not verified speaker identities.
 - Stop ends capture, summarizes the actual transcript through the selected AI, and opens the saved Apple Note. Long transcripts are summarized in chunks rather than silently dropping the end. Empty capture never creates invented care instructions.
@@ -123,7 +124,7 @@ The current recorder targets Zoom. Other meeting apps can have their links opene
 - **Microphone / Speech Recognition:** requested when dictating or taking meeting notes.
 - **Contacts:** requested for a named recipient or loading contacts in Settings.
 - **Accessibility:** needed for hold-fn-to-talk from other apps, Safari invitation lookup, and the retained Zoom preview hover explanations. The fn monitor only checks modifier changes and whether another key was pressed during a hold; typed characters are never read.
-- **Screen & System Audio Recording:** needed to capture Zoom audio. No screen image output is registered.
+- **Screen & System Audio Recording:** needed to capture the other side of calls (the Mac's sound output). No screen image output is registered.
 - **Automation:** macOS prompts when Mamo controls Messages or Notes.
 - **Location:** optional to expose Wi-Fi SSIDs; coordinates are not requested.
 

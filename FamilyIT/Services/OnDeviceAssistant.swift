@@ -83,6 +83,8 @@ import FoundationModels
               Their eye doctor is Dr. Lee.
               Their daughter is Priya; they call her on Sundays.
               Their pharmacy is the CVS on Pine Street.
+              They take lisinopril 10 mg every morning.
+              Their next eye exam is in June.
               They read email in Gmail in Safari.
             Only what the PERSON said plainly. Never include: guesses ("prefers phone calls"), one-off things (a single
             claim, message or task, what Mamo just did), anything the notebook already says, or ANY password, PIN,
@@ -139,7 +141,7 @@ import FoundationModels
     nonisolated static let fields: [String: [String]] = [
         "open_application": ["application"], "focus_application": ["application"],
         "open_system_settings": ["element"], "open_url": ["text"],
-        "check_wifi": [], "find_meeting": [], "start_recording": [], "stop_recording": [],
+        "check_wifi": [], "find_meeting": [], "start_recording": ["element"], "stop_recording": [],
         "send_message": ["application", "text"], "draft_message": ["application", "text"],
         "create_note": ["element", "text"], "share_summary": ["application"],
     ]

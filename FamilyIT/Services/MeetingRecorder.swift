@@ -1,10 +1,27 @@
 @preconcurrency import AVFoundation
+import AppKit
 @preconcurrency import Speech
 @preconcurrency import ScreenCaptureKit
 import Foundation
 
-/// Audio only: no screen output is registered, and no audio is written to disk.
+/// Notes for any conversation: the microphone (people in the room, or the person on a call) plus everything
+/// the Mac plays (the other side of FaceTime, Zoom, Meet, Teams, WhatsApp, a phone call relayed from iPhone…).
+/// With no call it simply listens to the room. Audio only: no screen output is registered, and no audio is
+/// written to disk.
 @MainActor final class MeetingRecorder: ObservableObject {
+    /// Speaker labels in the transcript and summary.
+    nonisolated static let roomLabel = "In the room"
+    nonisolated static let callLabel = "On the call"
+    /// Call apps Mamo recognizes, to name the note ("FaceTime call") and tell the person what it's hearing.
+    nonisolated static let callApps: [(bundleID: String, name: String)] = [
+        ("com.apple.FaceTime", "FaceTime"), ("us.zoom.xos", "Zoom"), ("com.microsoft.teams2", "Teams"),
+        ("com.microsoft.teams", "Teams"), ("com.cisco.webexmeetingsapp", "Webex"), ("Cisco-Systems.Spark", "Webex"),
+        ("net.whatsapp.WhatsApp", "WhatsApp"), ("com.skype.skype", "Skype"), ("com.tinyspeck.slackmacgap", "Slack"),
+        ("com.hnc.Discord", "Discord"), ("com.apple.iChat", "Messages"), ("ru.keepcoder.Telegram", "Telegram"),
+        ("com.google.Chrome.app.kjgfgldnnfoeklkmfkjfagphfepbbdan", "Google Meet"), ("com.doximity.Doximity", "Doximity"),
+    ]
+    /// The call app open when notes started, if any.
+    @Published private(set) var callApp: String?
     @Published private(set) var isRecording = false
     @Published private(set) var transcript = ""
     @Published private(set) var status = ""
@@ -26,11 +43,9 @@ import Foundation
         guard SFSpeechRecognizer(locale: Locale(identifier: "en-US"))?.supportsOnDeviceRecognition == true else {
             throw AssistantFailure("On-device English speech recognition is unavailable on this Mac.")
         }
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        try Task.checkCancellation()
-        let zoom = content.applications.filter { ["us.zoom.xos", "us.zoom.caphost"].contains($0.bundleIdentifier) }
-        guard !zoom.isEmpty, let display = content.displays.first else { throw AssistantFailure("Open your Zoom meeting before starting meeting notes.") }
         segments = [:]; transcript = ""; started = Date(); recordingID = UUID(); limitReached = false
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        callApp = Self.callApps.first { running.contains($0.bundleID) }?.name
         let id = recordingID
         let update: @Sendable (UUID, Date, String, String) -> Void = { [weak self] segment, date, source, text in
             Task { @MainActor [weak self] in
@@ -41,7 +56,7 @@ import Foundation
                 }.joined(separator: "\n")
                 if self.transcript.count > 200_000 {
                     self.limitReached = true
-                    self.status = "The meeting notes limit was reached. Stop and save this visit before starting another."
+                    self.status = "The notes limit was reached. Stop and save these notes before starting another."
                     Task { await self.stop() }
                 }
             }
@@ -49,33 +64,65 @@ import Foundation
         let failure: @Sendable (String) -> Void = { [weak self] message in
             Task { @MainActor in self?.status = message }
         }
-        let mic = MeetingTranscriber(source: "You", update: update, failure: failure)
-        let other = MeetingTranscriber(source: "Meeting", update: update, failure: failure)
-        microphone = mic; remote = other
-        let filter = SCContentFilter(display: display, including: zoom, exceptingWindows: [])
-        let config = SCStreamConfiguration()
-        config.capturesAudio = true; config.excludesCurrentProcessAudio = true
-        config.sampleRate = 16_000; config.channelCount = 1
-        config.width = 2; config.height = 2
-        let output = MeetingAudioOutput(transcriber: other, failure: failure)
-        let stream = SCStream(filter: filter, configuration: config, delegate: output)
-        try stream.addStreamOutput(output, type: .audio, sampleHandlerQueue: DispatchQueue(label: "FamilyIT.meeting.audio"))
-        self.output = output; self.stream = stream
+        let mic = MeetingTranscriber(source: Self.roomLabel, update: update, failure: failure)
+        microphone = mic
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { await stop(); throw AssistantFailure("No microphone is available.") }
         Self.installMicrophoneTap(on: input, format: format, transcriber: mic)
         self.engine = engine
-        do {
-            try engine.start()
-            try await stream.startCapture()
-            try Task.checkCancellation()
-            isRecording = true; status = "Taking notes from your microphone and Zoom audio."
-        } catch {
+        do { try engine.start() } catch {
             await stop()
-            throw AssistantFailure("Meeting capture could not start. Check Microphone and Screen & System Audio Recording permissions.")
+            throw AssistantFailure("The microphone couldn’t start. Check Microphone access for Mamo in System Settings.")
         }
+
+        // Everything the Mac plays except Mamo itself: the other side of any call, in any app or browser.
+        // Needs Screen & System Audio Recording; without it, notes still work from the microphone alone.
+        var computerSound = false
+        if CGPreflightScreenCaptureAccess(),
+           let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+           let display = content.displays.first {
+            let other = MeetingTranscriber(source: Self.callLabel, update: update, failure: failure)
+            remote = other
+            let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+            let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+            let config = SCStreamConfiguration()
+            config.capturesAudio = true; config.excludesCurrentProcessAudio = true
+            config.sampleRate = 16_000; config.channelCount = 1
+            config.width = 2; config.height = 2
+            let output = MeetingAudioOutput(transcriber: other, failure: failure)
+            let stream = SCStream(filter: filter, configuration: config, delegate: output)
+            do {
+                try stream.addStreamOutput(output, type: .audio, sampleHandlerQueue: DispatchQueue(label: "FamilyIT.meeting.audio"))
+                try await stream.startCapture()
+                self.output = output; self.stream = stream
+                computerSound = true
+            } catch {
+                other.finish(); other.cancel(); remote = nil
+            }
+        }
+        do { try Task.checkCancellation() } catch { await stop(); throw error }
+        isRecording = true
+        status = Self.statusLine(callApp: callApp, computerSound: computerSound)
+    }
+
+    nonisolated static func statusLine(callApp: String?, computerSound: Bool) -> String {
+        guard computerSound else {
+            return "Taking notes from the microphone. To also hear the other side of calls, allow Screen & System Audio Recording for Mamo."
+        }
+        if let callApp { return "Taking notes from the microphone and your \(callApp) call." }
+        return "Taking notes from the microphone and anything your Mac plays."
+    }
+
+    /// Title for the saved note: "Notes with Dr. Patel – Dec 9, 2026", "FaceTime call notes – Dec 9, 2026".
+    nonisolated static func noteTitle(label: String?, callApp: String?, date: Date) -> String {
+        let day = date.formatted(.dateTime.month(.abbreviated).day().year())
+        if let label = label?.trimmingCharacters(in: .whitespaces), !label.isEmpty {
+            return "Notes with \(label) – \(day)"
+        }
+        if let callApp { return "\(callApp) call notes – \(day)" }
+        return "Conversation notes – \(day)"
     }
 
     // These callbacks run on system background threads (the permission answer, the audio thread). Closures
@@ -101,7 +148,8 @@ import Foundation
         try? await Task.sleep(for: .milliseconds(900))
         microphone?.cancel(); remote?.cancel(); microphone = nil; remote = nil
     }
-    func clear() { recordingID = UUID(); transcript = ""; segments = [:]; status = "" }
+    func clear() { recordingID = UUID(); transcript = ""; segments = [:]; status = ""; callApp = nil }
+    var startedAt: Date { started }
 }
 
 private nonisolated final class MeetingAudioOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
@@ -115,7 +163,7 @@ private nonisolated final class MeetingAudioOutput: NSObject, SCStreamOutput, SC
         transcriber.append(sampleBuffer)
     }
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        failure("Zoom audio capture stopped. Stop notes to save the speech captured so far.")
+        failure("Call audio stopped being captured. The microphone is still listening; stop notes to save what was heard.")
     }
 }
 

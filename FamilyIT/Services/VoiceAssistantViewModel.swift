@@ -171,6 +171,8 @@ import Combine
         ComputerUseAgent.askPerson = { [weak self] question in await self?.askDuringComputerUse(question) }
         let store = self.memories
         ComputerUseAgent.memoryContext = { task in store.contextBlock(for: task) }
+        // Medications, measurements and follow-ups from saved notes are worth remembering.
+        (self.runtime as? ActionRuntime)?.onSummarySaved = { [weak self] summary in self?.learn(from: "Notes from a conversation:\n\(summary)") }
         ComputerUseAgent.cancelQuestion = { [weak self] in self?.cancelComputerQuestion() }
         let status = wifiStatus
         self.careLink.wifiName = { await status.currentStatus().networkName }

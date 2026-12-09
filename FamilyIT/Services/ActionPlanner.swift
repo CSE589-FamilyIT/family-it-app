@@ -25,7 +25,9 @@ import Foundation
     send_message/draft_message: application = recipient name or relationship, text = message body.
     Contacts are resolved LOCALLY. Never ask for a phone number when a name is supplied.
     Explicit send/text/tell requests send; draft/write requests only draft. Never invent content.
-    create_note: element = title, text = body. start_recording/stop_recording: no fields.
+    create_note: element = title, text = body. stop_recording: no fields.
+    start_recording: notes of a conversation in person or on any call (FaceTime, phone, Zoom, Meet…);
+    element = who it's with if they said (e.g. "Dr. Patel"), else null.
     share_summary: application = requested recipient; uses the real captured visit summary.
     Use null for irrelevant fields and requiresConfirmation=true for compatibility.
     A request can contain multiple actions. Do not just open Messages when asked to text someone.

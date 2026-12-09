@@ -60,7 +60,10 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .createNote:
             guard application == nil, let element, Self.isSafeText(element, maximum: 120),
                   let text, Self.isSafeText(text, maximum: 5000) else { throw GuidanceError.unsafeAction }
-        case .checkWiFi, .findMeeting, .startRecording, .stopRecording:
+        case .startRecording:
+            // element: who the conversation is with ("Dr. Patel"), only to name the saved note.
+            guard application == nil, text == nil, element.map({ Self.isSafeText($0, maximum: 60) }) ?? true else { throw GuidanceError.unsafeAction }
+        case .checkWiFi, .findMeeting, .stopRecording:
             guard application == nil, element == nil, text == nil else { throw GuidanceError.unsafeAction }
         case .shareSummary:
             guard let application, Self.isSafeRecipient(application), element == nil, text == nil else { throw GuidanceError.unsafeAction }
@@ -89,7 +92,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         let allowed = CharacterSet(charactersIn: "+-().@_ '’").union(.alphanumerics)
         return isSafeText(value, maximum: 120) && value.unicodeScalars.allSatisfy(allowed.contains)
     }
-    private static func isSafeText(_ value: String, maximum: Int) -> Bool {
+    static func isSafeText(_ value: String, maximum: Int) -> Bool {
         !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.count <= maximum &&
         !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.subtracting(.newlines).contains)
     }
@@ -108,7 +111,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .draftMessage: "Prepare a message to \(application ?? "")."
         case .checkWiFi: "Check the current Wi-Fi connection."
         case .findMeeting: "Open the meeting invitation visible in Safari."
-        case .startRecording: "Start meeting notes."
+        case .startRecording: "Start taking notes."
         case .stopRecording: "Stop and summarize meeting notes."
         case .shareSummary: "Share the visit summary with \(application ?? "")."
         case .useComputer: "Mamo wants to use your screen, mouse and keyboard to: \(text ?? ""). Press Esc any time to stop."
@@ -129,7 +132,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .draftMessage: "Prepared a message draft."
         case .checkWiFi: "Checked Wi-Fi locally."
         case .findMeeting: "Opened a meeting link from Safari."
-        case .startRecording: "Started meeting notes."
+        case .startRecording: "Started taking notes."
         case .stopRecording: "Stopped meeting notes."
         case .shareSummary: "Submitted the requested summary."
         case .useComputer: "Operated the screen for a confirmed task."
