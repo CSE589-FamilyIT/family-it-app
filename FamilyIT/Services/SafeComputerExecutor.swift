@@ -34,7 +34,7 @@ import Speech
     func execute(_ proposal: ComputerAction) async throws -> String {
         let action = try proposal.validated()
         switch action.type {
-        case .checkWiFi, .findMeeting, .startRecording, .stopRecording, .shareSummary, .draftMessage:
+        case .checkWiFi, .findMeeting, .startRecording, .stopRecording, .shareSummary, .draftMessage, .useComputer:
             throw GuidanceError.unsafeAction // These capabilities are owned by ActionRuntime.
         case .none: return "No action was needed."
         case .openApplication:

@@ -14,7 +14,7 @@ import Foundation
     }
 }
 
-@Test func internetHelpPicksTheStepThatFits() {
+@Test @MainActor func internetHelpPicksTheStepThatFits() {
     #expect(InternetHelp.situation(wifi: .init(state: .disabled), internetWorks: false) == .wifiOff)
     #expect(InternetHelp.situation(wifi: .init(state: .disconnected), internetWorks: false) == .wifiDisconnected)
     #expect(InternetHelp.situation(wifi: .init(state: .connected, networkName: "Home"), internetWorks: false) == .noInternet(network: "Home"))

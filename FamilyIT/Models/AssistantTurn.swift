@@ -44,6 +44,7 @@ nonisolated enum ActionFeedback {
             case .inspect: "check the selected control"
             case .click: "press \(action.element ?? "the control")"
             case .typeText: "enter your search"
+            case .useComputer: "do that on your screen"
             case .none: "check your request"
             }
         }

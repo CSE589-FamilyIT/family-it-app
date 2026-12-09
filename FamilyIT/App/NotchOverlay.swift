@@ -163,7 +163,7 @@ struct NotchView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 16, weight: .semibold))
                     if !detail.isEmpty {
-                        Text(detail).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).lineLimit(3)
+                        Text(detail).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).lineLimit(5)
                     }
                 }
                 Spacer(minLength: 0)
@@ -192,6 +192,14 @@ struct NotchView: View {
     }
 
     @ViewBuilder private var indicator: some View {
+        if assistant.computerQuestion != nil, !assistant.isListening {
+            Image(systemName: "questionmark.bubble.fill").font(.system(size: 20)).foregroundStyle(.orange)
+        } else {
+            activityIndicator
+        }
+    }
+
+    @ViewBuilder private var activityIndicator: some View {
         switch assistant.activity {
         case .listening:
             ListeningBars(animated: !reduceMotion)
@@ -212,6 +220,7 @@ struct NotchView: View {
     }
 
     private var title: String {
+        if assistant.computerQuestion != nil, !assistant.isListening { return "Mamo has a question" }
         switch assistant.activity {
         case .listening: return "Listening…"
         case .preparing: return "Working on it…"
@@ -224,6 +233,7 @@ struct NotchView: View {
     }
 
     private var detail: String {
+        if let question = assistant.computerQuestion, !assistant.isListening { return question + "\nHold fn to answer." }
         switch assistant.activity {
         case .listening:
             if !assistant.heardText.isEmpty { return String(assistant.heardText.suffix(90)) }

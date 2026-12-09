@@ -163,6 +163,8 @@ import Combine
         internetListener = InternetMonitor.shared.onChange { [weak self] online in
             Task { @MainActor in self?.internetChanged(online) }
         }
+        ComputerUseAgent.askPerson = { [weak self] question in await self?.askDuringComputerUse(question) }
+        ComputerUseAgent.cancelQuestion = { [weak self] in self?.cancelComputerQuestion() }
         let status = wifiStatus
         self.careLink.wifiName = { await status.currentStatus().networkName }
         self.careLink.onCaregiverReply = { [weak self] reply in
@@ -178,7 +180,37 @@ import Combine
     private var careObservation: AnyCancellable?
     var isListening: Bool { activity == .listening }
     var isPreparing: Bool { isWorking || mutationInFlight || activity == .preparing }
-    var canListen: Bool { !isPreparing && acceptsWiFiInput }
+    var canListen: Bool { (!isPreparing || computerQuestion != nil) && acceptsWiFiInput }
+
+    /// A question Mamo asked while working on the screen. The next thing the person says answers it.
+    @Published private(set) var computerQuestion: String?
+    private var questionContinuation: CheckedContinuation<String?, Never>?
+
+    /// Shows and speaks `question`, then waits (up to 3 minutes) for the spoken answer. Used by computer use.
+    func askDuringComputerUse(_ question: String) async -> String? {
+        cancelComputerQuestion()
+        let id = UUID()
+        questionID = id
+        computerQuestion = question
+        speak(.init(text: question, kind: .question), progress: true)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(180))
+            guard let self, questionID == id else { return }
+            answerComputerQuestion(nil)
+        }
+        return await withCheckedContinuation { questionContinuation = $0 }
+    }
+
+    func cancelComputerQuestion() { answerComputerQuestion(nil) }
+
+    private var questionID: UUID?
+    private func answerComputerQuestion(_ answer: String?) {
+        questionID = nil
+        computerQuestion = nil
+        let continuation = questionContinuation
+        questionContinuation = nil
+        continuation?.resume(returning: answer)
+    }
     var isAwaitingReply: Bool { pendingAction != nil || !actionChoices.isEmpty }
     var hasPendingAction: Bool { pendingAction != nil }
 
@@ -513,6 +545,13 @@ import Combine
         }
     }
     private func receive(_ text: String) {
+        if computerQuestion != nil {
+            // The screen task is still running: hand the answer back and keep working.
+            activity = .preparing
+            currentTurn = AssistantTurn(text: "Thanks. Carrying on.", kind: .reassurance)
+            answerComputerQuestion(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            return
+        }
         guard !isPreparing else { return }
         let reply = ContextualReply.normalized(text)
         guard !reply.isEmpty else {

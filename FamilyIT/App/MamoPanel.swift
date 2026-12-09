@@ -255,6 +255,8 @@ import SwiftUI
             }
         }
         wasOnboarded = onboarded
+        // Working on the screen with the panel tucked away: questions appear in the notch bar.
+        if assistant.computerQuestion != nil, !isShown, !notch.isShown { notch.show() }
     }
 
     private func updateIcon() {
