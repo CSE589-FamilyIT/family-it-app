@@ -171,8 +171,6 @@ import Combine
         ComputerUseAgent.askPerson = { [weak self] question in await self?.askDuringComputerUse(question) }
         let store = self.memories
         ComputerUseAgent.memoryContext = { task in store.contextBlock(for: task) }
-        // Medications, measurements and follow-ups from saved notes are worth remembering.
-        (self.runtime as? ActionRuntime)?.onSummarySaved = { [weak self] summary in self?.learn(from: "Notes from a conversation:\n\(summary)") }
         ComputerUseAgent.cancelQuestion = { [weak self] in self?.cancelComputerQuestion() }
         let status = wifiStatus
         self.careLink.wifiName = { await status.currentStatus().networkName }
@@ -356,6 +354,7 @@ import Combine
         task = Task { [weak self] in
             guard let self else { return }
             var done: [ComputerAction] = []
+            var escalated = false
             defer { if !done.isEmpty { recordCompleted(done) } }
             do {
                 await announce(ActionFeedback.introduction(remainingActions))
@@ -372,7 +371,20 @@ import Combine
                     mutationInFlight = true
                     let result: ExecutionResult
                     do { result = try await runtime.execute(action) }
-                    catch { mutationInFlight = false; throw error }
+                    catch {
+                        mutationInFlight = false
+                        // A built-in step couldn't finish (app not found, no link…): do the rest on the screen
+                        // instead of stopping halfway, when Mamo can.
+                        guard !escalated, ComputerUseAgent.canEscalate(action, after: error), ComputerUseAgent.canTakeOver,
+                              token == ticket, !Task.isCancelled else { throw error }
+                        escalated = true
+                        let already = done.isEmpty ? "" : " Already done: " + done.map(\.safeLogDescription).joined(separator: " ")
+                        let task = String((sourceRequest + "." + already).prefix(1000))
+                        remainingActions = [ComputerAction(type: .useComputer, text: task)]
+                        await announce("That didn’t work the quick way, so I’ll do it on the screen. Press Esc to stop me.")
+                        guard token == ticket, !Task.isCancelled else { return }
+                        continue
+                    }
                     mutationInFlight = false
                     guard token == ticket, !Task.isCancelled else {
                         if case .completed = result { recordCompleted([action]) }

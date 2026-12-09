@@ -60,6 +60,19 @@ import Speech
                 throw GuidanceError.targetChanged
             }
             return "Opened the link."
+        case .searchWeb:
+            guard let query = action.text, let url = ComputerAction.searchURL(query) else { throw GuidanceError.targetChanged }
+            let browser = action.application.flatMap(ComputerAction.browserBundleID)
+                .flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+            if let browser {
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.activates = true
+                _ = try await NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: configuration)
+                return "Searched for “\(query)” in \(action.application!)."
+            }
+            guard NSWorkspace.shared.open(url) else { throw GuidanceError.targetChanged }
+            return action.application == nil ? "Searched the web for “\(query)”."
+                : "\(action.application!) isn’t installed, so I searched for “\(query)” in your usual browser."
         case .sendMessage:
             guard await runAppleScript(Self.messagesScript, arguments: [action.application!, action.text!]) else {
                 throw GuidanceError.targetChanged

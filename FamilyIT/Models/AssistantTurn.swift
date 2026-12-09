@@ -33,6 +33,7 @@ nonisolated enum ActionFeedback {
             case .focusApplication: "bring \(action.application ?? "the app") forward"
             case .openSettings: "open \(action.element ?? "your") settings"
             case .openURL: "open the link"
+            case .searchWeb: "search the web for \(action.text ?? "that")\(action.application.map { " in \($0)" } ?? "")"
             case .sendMessage: "send your message to \(recipient(action.application))"
             case .draftMessage: "prepare your draft for \(recipient(action.application))"
             case .createNote: "create your note"

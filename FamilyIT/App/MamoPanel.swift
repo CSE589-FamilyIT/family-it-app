@@ -7,6 +7,8 @@ import SwiftUI
     @Published var intro: PanelPhase.Intro?
     let assistant: VoiceAssistantViewModel
     var hide: () -> Void = {}
+    /// The person dragged the panel somewhere else.
+    var moved: () -> Void = {}
     var openSettings: () -> Void = {}
 
     init(assistant: VoiceAssistantViewModel) {
@@ -89,6 +91,10 @@ import SwiftUI
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         model.hide = { [weak self] in self?.hide() }
+        model.moved = { [weak self] in
+            guard let self else { return }
+            UserDefaults.standard.set(NSStringFromPoint(panel.frame.origin), forKey: Self.positionKey)
+        }
         // The panel floats above other windows, so step it aside while Settings is open.
         model.openSettings = { [weak self] in self?.hide(); self?.openSettings() }
         menu.talk = { [weak self] in self?.show(listen: true) }
@@ -255,8 +261,13 @@ import SwiftUI
             }
         }
         wasOnboarded = onboarded
-        // Working on the screen with the panel tucked away: questions appear in the notch bar.
-        if assistant.computerQuestion != nil, !isShown, !notch.isShown { notch.show() }
+        // Panel closed: everything still works, shown in the small notch bar instead of opening the panel.
+        // Work in progress, something spoken (a family reply, a result), a question, or notes being taken.
+        if !isShown, !notch.isShown, model.intro == nil, assistant.onboarding.flow.isComplete,
+           assistant.isPreparing || assistant.isListening || assistant.activity == .speaking
+            || assistant.computerQuestion != nil || assistant.isRecordingMeeting {
+            notch.show()
+        }
     }
 
     private func updateIcon() {
@@ -271,7 +282,19 @@ import SwiftUI
     }
 
     /// Top right, just under the menu bar, on the screen that holds the menu bar icon.
+    private static let positionKey = "panelOrigin"
+
+    /// Where the person last dragged it, if that's still on a screen; otherwise under the menu bar icon.
     private func place() {
+        if let saved = UserDefaults.standard.string(forKey: Self.positionKey) {
+            let frame = NSRect(origin: NSPointFromString(saved), size: Self.size)
+            if NSScreen.screens.contains(where: { $0.visibleFrame.intersection(frame).width >= Self.size.width * 0.6
+                                                   && $0.visibleFrame.intersection(frame).height >= 120 }) {
+                panel.setFrame(frame, display: false)
+                return
+            }
+            UserDefaults.standard.removeObject(forKey: Self.positionKey)
+        }
         guard let screen = statusItem.button?.window?.screen ?? NSScreen.main else { return }
         let visible = screen.visibleFrame
         panel.setFrame(NSRect(x: visible.maxX - Self.size.width - 16, y: visible.maxY - 8 - Self.size.height,

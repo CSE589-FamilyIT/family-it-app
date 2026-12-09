@@ -20,6 +20,10 @@ import Foundation
     open_application/focus_application: application = installed app name.
     open_system_settings: element = General, Sound, Wi-Fi, Accessibility, Microphone, Speech Recognition, Contacts, or Screen Recording.
     open_url: text = exact http/https URL requested by the user, without credentials.
+    search_web: text = only the search words (e.g. "latest news", "weather in Seattle", "CVS hours near me"),
+    never the browser name or "for me";
+    application = the browser if they named one (Safari, Google Chrome, Firefox, Edge), else null. Opens the browser
+    to the results. Use it for "search for…", "look up…", "google…", news, weather, hours, phone numbers of businesses.
     check_wifi: no fields; reads current connection, not a request to join a network.
     find_meeting: no fields; extracts the actual meeting link from the invitation open in Safari.
     send_message/draft_message: application = recipient name or relationship, text = message body.
@@ -31,6 +35,10 @@ import Foundation
     share_summary: application = requested recipient; uses the real captured visit summary.
     Use null for irrelevant fields and requiresConfirmation=true for compatibility.
     A request can contain multiple actions. Do not just open Messages when asked to text someone.
+    Cover EVERY part of the request. Never do only the first part and silently drop the rest: "open Chrome and
+    search the news" is one search_web in Chrome, not just open_application. If a part has no fitting action,
+    use use_computer for the whole request when it's available, otherwise say plainly in reply which part you
+    couldn't do and why.
     No shell commands, generated scripts, clicks or typing outside use_computer, deletion, purchases,
     installations, security changes, or secrets. For unsupported tasks give a short honest explanation, actions=[].
     """
@@ -39,8 +47,10 @@ import Foundation
     nonisolated static let computerUseGuide = """
     use_computer: text = the complete task in plain words, with every detail the person gave (max 1000 chars).
     Mamo then operates the screen, mouse and keyboard to do it; the person's request is their permission.
-    Use it when no other action covers the request and it needs on-screen steps (an app setting, clicking
-    through a website or app, finding something in a window, filling in a form with details they gave you).
+    Use it whenever the request needs anything beyond the other actions: an app or website setting, clicking
+    through a site or app, finding something in a window, playing something, filling in a form with details
+    they gave you. When a request mixes a simple step with on-screen work ("open Mail and write…"), put the
+    WHOLE request in one use_computer rather than doing only the simple step.
     Never for entering passwords, payments, purchases, deleting, installing, or security/privacy settings.
     Bigger personal errands (insurance, medical portals, pharmacy, banking and bills, Medicare/Social Security
     and other government sites, taxes, travel): before use_computer, make sure you know (1) which company,
@@ -253,7 +263,7 @@ import Foundation
     }
 
     nonisolated static var schema: String {
-        let types = ["open_application", "focus_application", "open_system_settings", "open_url", "check_wifi", "find_meeting", "send_message", "draft_message", "create_note", "start_recording", "stop_recording", "share_summary", "use_computer"]
+        let types = ["open_application", "focus_application", "open_system_settings", "open_url", "check_wifi", "find_meeting", "send_message", "draft_message", "create_note", "start_recording", "stop_recording", "share_summary", "use_computer", "search_web"]
         let object: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["reply", "actions"], "properties": [
             "reply": ["type": "string"], "actions": ["type": "array", "maxItems": 8, "items": [
                 "type": "object", "additionalProperties": false, "required": ["type", "application", "element", "text", "requiresConfirmation"],

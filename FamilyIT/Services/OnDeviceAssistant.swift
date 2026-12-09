@@ -12,7 +12,7 @@ import FoundationModels
     /// Action types the on-device model may choose. Accessibility clicks/typing are left out.
     nonisolated static let actionTypes = ["open_application", "focus_application", "open_system_settings", "open_url",
                                           "check_wifi", "find_meeting", "send_message", "draft_message", "create_note",
-                                          "start_recording", "stop_recording", "share_summary"]
+                                          "start_recording", "stop_recording", "share_summary", "search_web"]
 
     static var isAvailable: Bool {
         #if canImport(FoundationModels)
@@ -143,7 +143,7 @@ import FoundationModels
         "open_system_settings": ["element"], "open_url": ["text"],
         "check_wifi": [], "find_meeting": [], "start_recording": ["element"], "stop_recording": [],
         "send_message": ["application", "text"], "draft_message": ["application", "text"],
-        "create_note": ["element", "text"], "share_summary": ["application"],
+        "create_note": ["element", "text"], "share_summary": ["application"], "search_web": ["application", "text"],
     ]
 
     /// Model JSON → ActionPlan. Keeps only each action's own fields, then runs every action through the

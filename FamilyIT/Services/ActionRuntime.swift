@@ -44,8 +44,8 @@ extension ActionExecuting {
     private var summarySaved = false
     /// Who or what the notes are about, from the request ("Dr. Patel visit"). Names the saved note.
     private var noteLabel: String?
-    /// Called with each saved summary, so Mamo can remember medications and follow-ups.
-    var onSummarySaved: ((String) -> Void)?
+    private var savedTitle = "Conversation notes"
+    private static var notesFolder: String { (UserDefaults.standard.string(forKey: "notesFolder")).flatMap { $0.isEmpty ? nil : $0 } ?? "Mamo" }
     init(planner: any ActionPlanning) { self.planner = planner }
 
     func execute(_ proposed: ComputerAction) async throws -> ExecutionResult {
@@ -103,7 +103,8 @@ extension ActionExecuting {
             await recorder.stop()
             try await prepareSummary()
             try await saveSummary()
-            return .completed("Saved your notes in Notes.\n\(summary)")
+            // Just save them and say where: Mamo doesn't read the notes back or open Notes over what they're doing.
+            return .completed("Saved. Your notes are in the Notes app, in the \(Self.notesFolder) folder, called “\(savedTitle)”.")
         case .shareSummary:
             // Resolve before summarizing or mutating so a name choice can safely resume this action.
             let recipient: ContactChoice
@@ -132,10 +133,13 @@ extension ActionExecuting {
     }
     private func saveSummary() async throws {
         guard !summarySaved else { return }
-        try await NativeScripts.createNote(title: MeetingRecorder.noteTitle(label: noteLabel, callApp: recorder.callApp, date: recorder.startedAt),
-                                           text: summary)
+        let title = MeetingRecorder.noteTitle(label: noteLabel, callApp: recorder.callApp, date: recorder.startedAt)
+        // The summary first, then everything that was said, so nothing is lost if the summary missed something.
+        let transcript = recorder.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = transcript.isEmpty ? summary : summary + "\n\nEverything that was said\n" + String(transcript.prefix(60_000))
+        try await NativeScripts.createNote(title: title, text: body, open: false)
+        savedTitle = title
         summarySaved = true
-        onSummarySaved?(summary)
     }
     private static func openConversation(_ address: String) {
         var url = URLComponents(); url.scheme = "sms"; url.path = address
@@ -148,7 +152,8 @@ extension ActionExecuting {
         _ = try await CLIProcess().run(executable: URL(fileURLWithPath: "/usr/bin/osascript"),
             arguments: ["-e", source, "--"] + arguments, directory: FileManager.default.temporaryDirectory, timeout: 20)
     }
-    static func createNote(title: String, text: String) async throws {
+    /// `open`: bring Notes forward afterwards. False for saved conversation notes, which are just filed away.
+    static func createNote(title: String, text: String, open: Bool = true) async throws {
         let folder = UserDefaults.standard.string(forKey: "notesFolder") ?? "Mamo"
         func html(_ value: String) -> String {
             value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
@@ -157,7 +162,7 @@ extension ActionExecuting {
         let body = "<h1>\(html(title))</h1><div>\(html(text))</div>"
         do { try await run(note, arguments: [title, body, folder.isEmpty ? "Mamo" : folder]) }
         catch { throw AssistantFailure("Notes could not confirm creation. Check Notes and Automation permission before trying again.") }
-        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first?.activate()
+        if open { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first?.activate() }
     }
     static let message = """
     on run argv

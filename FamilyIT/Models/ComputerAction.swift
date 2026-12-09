@@ -18,6 +18,7 @@ nonisolated enum ActionType: String, Codable, Sendable {
     case stopRecording = "stop_recording"
     case shareSummary = "share_summary"
     case useComputer = "use_computer"
+    case searchWeb = "search_web"
 }
 
 nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
@@ -30,7 +31,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
     static let applications = ["Zoom", "System Settings", "Photos", "Finder", "Safari", "App Store"]
     static let settings = ["General", "Sound", "Wi-Fi", "Accessibility", "Microphone", "Speech Recognition", "Contacts", "Screen Recording"]
     var opensOnly: Bool {
-        type == .openApplication || type == .openSettings || type == .openURL || type == .focusApplication
+        type == .openApplication || type == .openSettings || type == .openURL || type == .focusApplication || type == .searchWeb
     }
 
     func validated() throws -> ComputerAction {
@@ -67,6 +68,9 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
             guard application == nil, element == nil, text == nil else { throw GuidanceError.unsafeAction }
         case .shareSummary:
             guard let application, Self.isSafeRecipient(application), element == nil, text == nil else { throw GuidanceError.unsafeAction }
+        case .searchWeb:
+            guard element == nil, let text, Self.isSafeText(text, maximum: 200),
+                  application.map({ Self.browserBundleID($0) != nil }) ?? true else { throw GuidanceError.unsafeAction }
         case .useComputer:
             guard application == nil, element == nil, let text, Self.isSafeText(text, maximum: 1000) else { throw GuidanceError.unsafeAction }
         }
@@ -92,6 +96,33 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         let allowed = CharacterSet(charactersIn: "+-().@_ '’").union(.alphanumerics)
         return isSafeText(value, maximum: 120) && value.unicodeScalars.allSatisfy(allowed.contains)
     }
+    /// Fields each action type uses. Anything else a planner adds is dropped before validation, so a stray
+    /// field ("application": "Mail" on use_computer) doesn't throw away an otherwise good plan.
+    static let usedFields: [String: Set<String>] = [
+        "none": [], "open_application": ["application"], "focus_application": ["application"],
+        "open_system_settings": ["element"], "open_url": ["text"], "check_wifi": [], "find_meeting": [],
+        "send_message": ["application", "text"], "draft_message": ["application", "text"],
+        "create_note": ["element", "text"], "start_recording": ["element"], "stop_recording": [],
+        "share_summary": ["application"], "use_computer": ["text"], "search_web": ["application", "text"],
+        "inspect_accessibility_element": ["application", "element"], "click_accessibility_element": ["application", "element"],
+        "type_confirmed_text": ["application", "element", "text"]
+    ]
+
+    /// Browsers Mamo can search in, by the names people say.
+    static func browserBundleID(_ name: String) -> String? {
+        let key = name.lowercased().replacingOccurrences(of: ".app", with: "").trimmingCharacters(in: .whitespaces)
+        let browsers: [String: String] = [
+            "safari": "com.apple.Safari", "chrome": "com.google.Chrome", "google chrome": "com.google.Chrome",
+            "firefox": "org.mozilla.firefox", "mozilla firefox": "org.mozilla.firefox", "edge": "com.microsoft.edgemac",
+            "microsoft edge": "com.microsoft.edgemac", "arc": "company.thebrowser.Browser", "brave": "com.brave.Browser",
+            "brave browser": "com.brave.Browser", "opera": "com.operasoftware.Opera"
+        ]
+        return browsers[key]
+    }
+
+    /// Google search page for `query`.
+    static func searchURL(_ query: String) -> URL? { WebSearch.url(for: query) }
+
     static func isSafeText(_ value: String, maximum: Int) -> Bool {
         !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.count <= maximum &&
         !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.subtracting(.newlines).contains)
@@ -103,6 +134,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .focusApplication: "Mamo wants to bring \(application ?? "") to the front."
         case .openSettings: "Mamo wants to open \(element ?? "") settings."
         case .openURL: "Mamo wants to open this link: \(text ?? "")"
+        case .searchWeb: "Mamo wants to search the web for: \(text ?? "")"
         case .inspect: "Mamo wants to read the focused accessibility label in \(application ?? ""). This stays on your Mac."
         case .click: "Mamo wants to click “\(element ?? "")” in \(application ?? "")."
         case .typeText: "Mamo wants to type in the \(application ?? "") search field: “\(text ?? "")”."
@@ -124,6 +156,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .focusApplication: "Brought an application forward."
         case .openSettings: "Opened a confirmed settings page."
         case .openURL: "Opened a confirmed web link."
+        case .searchWeb: "Searched the web."
         case .inspect: "Read a confirmed accessibility label locally."
         case .click: "Pressed a confirmed navigation control."
         case .typeText: "Entered confirmed search text."

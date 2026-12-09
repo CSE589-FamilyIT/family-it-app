@@ -24,7 +24,7 @@ import SwiftUI
         let menu = NSMenu()
         menu.addItem(item("Talk to Mamo", #selector(talkSelected)))
         menu.addItem(.separator())
-        let fn = item("Press fn to talk", #selector(toggleFn))
+        let fn = item("Hold fn to talk", #selector(toggleFn))
         fn.state = Self.fnEnabled ? .on : .off
         menu.addItem(fn)
         if Self.fnEnabled && !AXIsProcessTrusted() {
