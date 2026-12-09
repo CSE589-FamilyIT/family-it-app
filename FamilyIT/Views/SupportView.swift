@@ -26,8 +26,36 @@ struct PreferencesView: View {
     @State private var detail = ""
     @State private var computerAccess = ComputerUseAccess.current
     @State private var claudeSignedIn: Bool?
+    @ObservedObject private var memoryStore = MemoryStore.shared
+    @AppStorage(VoiceAssistantViewModel.learningKey) private var memoryLearning = true
+    @State private var confirmForgetAll = false
     var body: some View {
         Form {
+            Section("What Mamo remembers") {
+                Text("Mamo remembers helpful things about you, like your doctor, your insurance or who calls on Sundays, so it doesn’t have to ask again. Say “Remember that…”, “Forget…”, or “What do you remember about me?”. Memories stay on this Mac; the ones that fit a request are sent with it to the assistant. Mamo never keeps passwords, codes or card numbers.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Toggle("Learn from our conversations", isOn: $memoryLearning)
+                if memoryStore.memories.isEmpty {
+                    Text("Nothing yet.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(memoryStore.memories.reversed()) { memory in
+                        HStack(alignment: .firstTextBaseline) {
+                            Image(systemName: memory.source == .told ? "person.wave.2" : "sparkles")
+                                .foregroundStyle(.secondary)
+                                .help(memory.source == .told ? "You told Mamo" : "Mamo picked this up")
+                            Text(MemoryIntent.secondPerson(memory.text))
+                            Spacer()
+                            Button { memoryStore.forget(memory.id) } label: { Image(systemName: "trash") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Forget this")
+                        }
+                    }
+                    Button("Forget everything", role: .destructive) { confirmForgetAll = true }
+                        .confirmationDialog("Forget everything Mamo knows about you?", isPresented: $confirmForgetAll) {
+                            Button("Forget everything", role: .destructive) { memoryStore.forgetAll() }
+                        }
+                }
+            }
             Section("Let Mamo use the computer") {
                 Text("Ask Mamo to do something on the screen, like “use the computer to check my insurance claim”, and it clicks, types and scrolls for you. If it needs a detail, it asks out loud; hold fn to answer. You type passwords and press any final pay or submit button yourself. Press Esc any time to stop. Screenshots go to Claude (Anthropic) while it works.")
                     .font(.callout).foregroundStyle(.secondary)
