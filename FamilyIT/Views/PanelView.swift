@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Mamo's one surface: the fixed 400 × 600 panel (Direction 1 · Option E, visual design "MainVisual").
@@ -32,7 +33,13 @@ struct PanelView: View {
             }
         }
         .frame(width: MamoPanelController.size.width, height: MamoPanelController.size.height)
-        .background { panelBackground }
+        .background {
+            ZStack {
+                panelBackground
+                // Drag any empty part of the panel to move it; Mamo remembers where you put it.
+                WindowDragArea(onMoved: model.moved)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 32, style: .continuous).strokeBorder(MamoColors.coal.opacity(0.12)) }
         .foregroundStyle(MamoColors.coal)
@@ -77,6 +84,8 @@ struct PanelView: View {
         }
         .padding(.leading, 24).padding(.trailing, 8)
         .frame(height: 64)
+        .background(WindowDragArea(onMoved: model.moved))
+        .help("Drag to move Mamo")
         .overlay(alignment: .bottom) { Rectangle().fill(MamoColors.hairline).frame(height: 1) }
     }
 
@@ -141,6 +150,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("You").font(MamoType.captionBold)
             Text("“\(text)”").font(MamoType.body).lineSpacing(4)
+                .lineLimit(6).truncationMode(.middle)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -149,10 +159,19 @@ struct PanelView: View {
     private func mamoLine(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Mamo").font(MamoType.captionBold)
-            Text(text).font(MamoType.headline).lineSpacing(4)
+            Text(text).font(Self.font(forReply: text)).lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Short replies stay big; longer ones step down so they fit the 400 pt panel without endless scrolling.
+    static func font(forReply text: String) -> Font {
+        switch text.count {
+        case ..<90: MamoType.headline
+        case ..<220: .system(size: 20, weight: .semibold)
+        default: .system(size: 18, weight: .regular)
+        }
     }
 
     @ViewBuilder private func extras(_ phase: PanelPhase) -> some View {
@@ -161,7 +180,7 @@ struct PanelView: View {
             VStack(spacing: 12) {
                 ForEach(assistant.actionChoices, id: \.id) { choice in
                     Button { assistant.selectAction(choice) } label: {
-                        Text(choice.spokenLabel).font(MamoType.label).lineLimit(1)
+                        Text(choice.spokenLabel).font(MamoType.label).lineLimit(2).minimumScaleFactor(0.8)
                             .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                             .padding(.horizontal, 32)
                     }
@@ -428,7 +447,8 @@ private struct ResultCard: View {
             Circle().fill(MamoColors.yellow).frame(width: 32, height: 32)
                 .overlay { Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)) }
                 .accessibilityHidden(true)
-            Text(text).font(MamoType.caption)
+            Text(text).font(MamoType.caption).lineLimit(2).minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(.vertical, 12).padding(.horizontal, 16)
@@ -462,6 +482,36 @@ struct MamoFillButtonStyle<S: InsettableShape>: ButtonStyle {
                 .overlay { if isFocused { style.shape.inset(by: -6).strokeBorder(MamoColors.coal, lineWidth: 3) } }
                 .contentShape(style.shape)
                 .focusEffectDisabled()
+        }
+    }
+}
+
+
+/// Drag anywhere on this to move the window; a click without moving calls `onClick`.
+/// Tracks the mouse itself so it works on borderless, non-activating panels.
+struct WindowDragArea: NSViewRepresentable {
+    var onClick: (() -> Void)?
+    var onMoved: (() -> Void)?
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ view: DragView, context: Context) { view.onClick = onClick; view.onMoved = onMoved }
+
+    final class DragView: NSView {
+        var onClick: (() -> Void)?
+        var onMoved: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            guard let window else { return }
+            let start = NSEvent.mouseLocation, origin = window.frame.origin
+            var moved = false
+            while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+                if next.type == .leftMouseUp { break }
+                let now = NSEvent.mouseLocation
+                let dx = now.x - start.x, dy = now.y - start.y
+                if !moved, abs(dx) + abs(dy) < 4 { continue } // a little wobble is still a click
+                moved = true
+                window.setFrameOrigin(NSPoint(x: origin.x + dx, y: origin.y + dy))
+            }
+            if moved { onMoved?() } else { onClick?() }
         }
     }
 }

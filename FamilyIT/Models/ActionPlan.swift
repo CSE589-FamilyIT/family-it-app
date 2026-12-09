@@ -91,24 +91,10 @@ nonisolated enum ActionRouter {
         for setting in ComputerAction.settings where lower.contains(setting.lowercased()) && lower.contains("settings") {
             return plan([.init(type: .openSettings, element: setting)])
         }
-        // Web searches: "open Chrome and search up the latest news", "search the web for…", "google…".
-        let lead = #"^(?:(?:can|could|would) you (?:please )?|please )?"#
-        let searchVerb = #"(?:search(?: up| for| the web for| online for| google for| the internet for)?|look up|google)"#
-        let browsers = #"(safari|google chrome|chrome|firefox|mozilla firefox|microsoft edge|edge|arc|brave)"#
-        if let match = captures(lead + #"(?:open|launch|start|go to|use)\s+"# + browsers + #"\s+(?:and|then|to)\s+(?:then\s+)?"# + searchVerb + #"\s+(.+?)(?: for me| please)?[.!?]*$"#, text),
-           match.count == 2 {
-            return plan([.init(type: .searchWeb, application: match[0], text: match[1])])
-        }
-        if let match = captures(lead + searchVerb + #"\s+(.+?)\s+(?:in|on|using|with)\s+"# + browsers + #"[.!?]*$"#, text), match.count == 2 {
-            return plan([.init(type: .searchWeb, application: match[1], text: match[0])])
-        }
-        // Without a browser named, only clear web searches ("search the web for…", "google…", news/weather);
-        // "search my photos for…" or "look up my doctor" is left to the planner.
-        if let match = captures(lead + #"(?:search (?:the web|online|the internet|google) for|google|look up online)\s+(.+?)(?: for me| please)?[.!?]*$"#, text) {
-            return plan([.init(type: .searchWeb, text: match[0])])
-        }
-        if let match = captures(lead + #"(?:search(?: up| for)?|look up|find)\s+((?:the )?(?:latest |today's |local )?(?:news|weather|headlines)\b.*?)(?: for me| please)?[.!?]*$"#, text) {
-            return plan([.init(type: .searchWeb, text: match[0])])
+        // Web searches: "open Chrome and search up the latest news", "search the weather using my Safari",
+        // "google…". The browser is pulled out wherever it's mentioned, so it never ends up in the query.
+        if let search = WebSearch.parse(text) {
+            return plan([.init(type: .searchWeb, application: search.browser, text: search.query)])
         }
         if let match = captures(#"^(?:(?:can|could|would) you (?:please )?|please )?(?:open|launch|start|open up)\s+(.+?)(?: for me| please)?[.!?]*$"#, text) {
             let target = match[0]
@@ -139,5 +125,57 @@ nonisolated enum ActionRouter {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         return (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: text).map { String(text[$0]).trimmingCharacters(in: .whitespacesAndNewlines) } }
+    }
+}
+
+
+/// Understands spoken web searches and turns them into a clean query plus an optional browser.
+nonisolated enum WebSearch {
+    static let browserPattern = #"(safari|google chrome|chrome|firefox|mozilla firefox|microsoft edge|edge|arc|brave)"#
+
+    /// nil when `text` isn't clearly a web search ("search my photos for…" goes to the planner).
+    static func parse(_ text: String) -> (query: String, browser: String?)? {
+        var rest = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var browser: String?
+        func take(_ pattern: String) -> Bool {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+                  let match = regex.firstMatch(in: rest, range: NSRange(rest.startIndex..., in: rest)),
+                  let range = Range(match.range, in: rest) else { return false }
+            if match.numberOfRanges > 1, let name = Range(match.range(at: 1), in: rest) { browser = String(rest[name]) }
+            rest.replaceSubrange(range, with: " ")
+            return true
+        }
+        // "open (my) Chrome and (then)…" at the start, or "in / on / using / with (my / the) Chrome" anywhere.
+        _ = take(#"^(?:(?:can|could|would) you (?:please )?|please )?(?:open|launch|start|go to|use)\s+(?:up\s+)?(?:my\s+|the\s+)?"# + browserPattern + #"\s+(?:and|then|to)\s+(?:then\s+)?"#)
+        _ = take(#"\s+(?:in|on|using|with|via|through)\s+(?:my\s+|the\s+)?"# + browserPattern + #"(?:\s+browser)?\b"#)
+        rest = rest.trimmingCharacters(in: .whitespaces)
+        let lead = #"^(?:(?:can|could|would) you (?:please )?|please )?"#
+        let explicit = #"(?:search(?: up| for| the web for| online for| google for| the internet for)?|look up(?: online)?|google|find)\s+"#
+        guard let range = rest.range(of: lead + explicit, options: [.regularExpression, .caseInsensitive]) else { return nil }
+        let verb = rest[range].lowercased()
+        var query = String(rest[range.upperBound...])
+        // Tidy the query: no "for me", "please", "online", trailing punctuation, or a leading "up"/"about".
+        for pattern in [#"[.!?]+$"#, #"(?i)^(?:up|for|about)\s+"#, #"(?i)\s+(?:for me|please|now|online|on the internet|on google)\s*$"#, #"[.!?,]+$"#] {
+            query = query.replacingOccurrences(of: pattern, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        }
+        guard !query.isEmpty, query.count <= 200 else { return nil }
+        // Without a browser, only clear web searches count: "search the web for…", "google…", news, weather.
+        let clearlyWeb = browser != nil || verb.contains("web") || verb.contains("online") || verb.contains("internet")
+            || verb.contains("google") || query.range(of: #"(?i)\b(news|headlines|weather|forecast|score|scores)\b"#, options: .regularExpression) != nil
+        guard clearlyWeb else { return nil }
+        // "search for my photos" / "find my glasses" are about this Mac, not the web.
+        if browser == nil, query.range(of: #"(?i)^(my|the)\s+(photos?|pictures?|files?|documents?|notes?|emails?|messages?|glasses|keys)\b"#, options: .regularExpression) != nil {
+            return nil
+        }
+        return (query, browser)
+    }
+
+    /// News searches open Google's News tab; everything else regular results.
+    static func url(for query: String) -> URL? {
+        var components = URLComponents(string: "https://www.google.com/search")
+        var items = [URLQueryItem(name: "q", value: query)]
+        if query.range(of: #"(?i)\b(news|headlines)\b"#, options: .regularExpression) != nil { items.append(URLQueryItem(name: "tbm", value: "nws")) }
+        components?.queryItems = items
+        return components?.url
     }
 }

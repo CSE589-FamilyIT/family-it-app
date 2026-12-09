@@ -121,11 +121,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// Google search page for `query`.
-    static func searchURL(_ query: String) -> URL? {
-        var components = URLComponents(string: "https://www.google.com/search")
-        components?.queryItems = [URLQueryItem(name: "q", value: query)]
-        return components?.url
-    }
+    static func searchURL(_ query: String) -> URL? { WebSearch.url(for: query) }
 
     static func isSafeText(_ value: String, maximum: Int) -> Bool {
         !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && value.count <= maximum &&

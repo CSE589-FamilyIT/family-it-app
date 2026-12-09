@@ -52,6 +52,13 @@ import SwiftUI
         }
     }
 
+    private static let positionKey = "notchOrigin"
+
+    func rememberPosition() {
+        guard let panel else { return }
+        UserDefaults.standard.set(NSStringFromPoint(panel.frame.origin), forKey: Self.positionKey)
+    }
+
     func openMamo() {
         hide()
         openMain?()
@@ -105,6 +112,16 @@ import SwiftUI
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
         let size = Self.panelSize
+        if let saved = UserDefaults.standard.string(forKey: Self.positionKey) {
+            let frame = NSRect(origin: NSPointFromString(saved), size: size)
+            if NSScreen.screens.contains(where: { $0.frame.intersection(frame).width >= size.width * 0.6 }) {
+                // Moved away from the notch: a free-floating rounded bar.
+                geometry = Geometry(hasNotch: false, notchWidth: 0, notchHeight: 0)
+                panel.setFrame(frame, display: false)
+                return
+            }
+            UserDefaults.standard.removeObject(forKey: Self.positionKey)
+        }
         if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             geometry = Geometry(hasNotch: true, notchWidth: screen.frame.width - left.width - right.width,
                                 notchHeight: screen.safeAreaInsets.top)
@@ -161,9 +178,11 @@ struct NotchView: View {
             HStack(alignment: .center, spacing: 14) {
                 indicator.frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.system(size: 16, weight: .semibold))
+                    Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     if !detail.isEmpty {
-                        Text(detail).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75)).lineLimit(5)
+                        Text(detail).font(.system(size: 14)).foregroundStyle(.white.opacity(0.75))
+                            .lineLimit(5).minimumScaleFactor(0.85).truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 0)
@@ -185,7 +204,8 @@ struct NotchView: View {
         .frame(width: geometry.expandedWidth)
         .background(.black, in: shape)
         .contentShape(shape)
-        .onTapGesture(perform: overlay.openMamo)
+        // Click opens Mamo; drag moves the bar (remembered until it's dragged again).
+        .overlay { WindowDragArea(onClick: overlay.openMamo, onMoved: overlay.rememberPosition).clipShape(shape) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens Mamo")

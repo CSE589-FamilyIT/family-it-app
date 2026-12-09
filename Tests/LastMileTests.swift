@@ -22,7 +22,7 @@ import Foundation
     _ = try ComputerAction(type: .searchWeb, text: "latest news").validated()
     #expect(throws: GuidanceError.self) { try ComputerAction(type: .searchWeb, application: "Terminal", text: "x").validated() }
     #expect(throws: GuidanceError.self) { try ComputerAction(type: .searchWeb, text: String(repeating: "a", count: 201)).validated() }
-    #expect(ComputerAction.searchURL("latest news & weather")?.absoluteString == "https://www.google.com/search?q=latest%20news%20%26%20weather")
+    #expect(ComputerAction.searchURL("latest news & weather")?.absoluteString == "https://www.google.com/search?q=latest%20news%20%26%20weather&tbm=nws")
     #expect(ComputerAction.browserBundleID("Chrome") == "com.google.Chrome")
     #expect(ActionPlanner.schema.contains("search_web"))
 }
@@ -75,4 +75,18 @@ import Foundation
     #expect(runtime.executed.map(\.type) == [.openApplication, .useComputer])
     #expect(runtime.executed.last?.text?.hasPrefix("Open Chrom") == true)
     #expect(vm.currentTurn?.text == "Did it on the screen.")
+}
+
+@Test func searchQueriesAreCleanWhereverTheBrowserIsMentioned() throws {
+    func parse(_ text: String) -> (query: String, browser: String?)? { WebSearch.parse(text) }
+    #expect(parse("Search up the latest news using my Google Chrome")?.query == "the latest news")
+    #expect(parse("Search up the latest news using my Google Chrome")?.browser == "Google Chrome")
+    #expect(parse("Can you open my Chrome and then look up the weather in Seattle for me?")?.query == "the weather in Seattle")
+    #expect(parse("Look up the Seahawks score on Safari please")?.browser == "Safari")
+    #expect(parse("Google how to make banana bread")?.query == "how to make banana bread")
+    #expect(parse("Find my glasses") == nil)
+    #expect(parse("Search for my photos from Christmas") == nil)
+    // News opens Google's News tab.
+    #expect(WebSearch.url(for: "the latest news")?.absoluteString.contains("tbm=nws") == true)
+    #expect(WebSearch.url(for: "banana bread")?.absoluteString.contains("tbm") == false)
 }

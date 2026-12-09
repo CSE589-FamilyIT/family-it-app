@@ -20,7 +20,8 @@ import Foundation
     open_application/focus_application: application = installed app name.
     open_system_settings: element = General, Sound, Wi-Fi, Accessibility, Microphone, Speech Recognition, Contacts, or Screen Recording.
     open_url: text = exact http/https URL requested by the user, without credentials.
-    search_web: text = what to search for (e.g. "latest news", "weather in Seattle", "CVS hours near me");
+    search_web: text = only the search words (e.g. "latest news", "weather in Seattle", "CVS hours near me"),
+    never the browser name or "for me";
     application = the browser if they named one (Safari, Google Chrome, Firefox, Edge), else null. Opens the browser
     to the results. Use it for "search for…", "look up…", "google…", news, weather, hours, phone numbers of businesses.
     check_wifi: no fields; reads current connection, not a request to join a network.
