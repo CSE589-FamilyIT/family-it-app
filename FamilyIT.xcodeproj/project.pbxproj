@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		5A1000000000000000000001 /* PanelState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000001 /* PanelState.swift */; };
+		5A1000000000000000000020 /* PermissionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000020 /* PermissionsView.swift */; };
 		5A1000000000000000000010 /* OfflineHelp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000010 /* OfflineHelp.swift */; };
 		5A1000000000000000000011 /* ComputerUseAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000011 /* ComputerUseAgent.swift */; };
 		5A1000000000000000000012 /* DesktopControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000012 /* DesktopControl.swift */; };
@@ -55,6 +56,7 @@
 
 /* Begin PBXFileReference section */
 		5A2000000000000000000001 /* PanelState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/PanelState.swift; sourceTree = "<group>"; };
+		5A2000000000000000000020 /* PermissionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/PermissionsView.swift; sourceTree = "<group>"; };
 		5A2000000000000000000010 /* OfflineHelp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/OfflineHelp.swift; sourceTree = "<group>"; };
 		5A2000000000000000000011 /* ComputerUseAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ComputerUseAgent.swift; sourceTree = "<group>"; };
 		5A2000000000000000000012 /* DesktopControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/DesktopControl.swift; sourceTree = "<group>"; };
@@ -138,6 +140,7 @@
                 B20000000000000000000001,
                 C20000000000000000000001,
 				5A2000000000000000000001 /* PanelState.swift */,
+				5A2000000000000000000020 /* PermissionsView.swift */,
 				5A2000000000000000000010 /* OfflineHelp.swift */,
 				5A2000000000000000000011 /* ComputerUseAgent.swift */,
 				5A2000000000000000000012 /* DesktopControl.swift */,
@@ -311,6 +314,7 @@
                 B10000000000000000000001,
                 C10000000000000000000001,
 				5A1000000000000000000001 /* PanelState.swift in Sources */,
+				5A1000000000000000000020 /* PermissionsView.swift in Sources */,
 				5A1000000000000000000010 /* OfflineHelp.swift in Sources */,
 				5A1000000000000000000011 /* ComputerUseAgent.swift in Sources */,
 				5A1000000000000000000012 /* DesktopControl.swift in Sources */,

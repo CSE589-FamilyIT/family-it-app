@@ -16,7 +16,11 @@ import Testing
     var code = flow; code.choose(.haveCode)
     #expect(code.step == .enterCode)
     code.familyConnected()
+    #expect(code.step == .permissions) // permissions come right after family, before the hearing check
+    code.next()
     #expect(code.step == .talkTest)
+    code.back()
+    #expect(code.step == .permissions)
     code.back()
     #expect(code.step == .enterCode)
 
@@ -25,8 +29,9 @@ import Testing
     #expect(solo.progress.current == 3)
 
     var later = flow; later.choose(.later)
-    #expect(later.step == .talkTest)
-    later.next(); later.next(); later.next()
+    #expect(later.step == .permissions)
+    #expect(later.progress == (4, 7))
+    later.next(); later.next(); later.next(); later.next()
     #expect(later.isComplete)
 }
 

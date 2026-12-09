@@ -5,10 +5,10 @@ import Foundation
 ///   welcome → name → family ─┬─ "I have a code"        → enterCode ─┐
 ///                            ├─ "I'm setting it up"    → inviteFamily┤
 ///                            └─ "Not now" ───────────────────────────┤
-///                                                 talkTest → aiSetup → tryIt → done
+///                                       permissions → talkTest → aiSetup → tryIt → done
 nonisolated struct OnboardingFlow: Equatable, Codable, Sendable {
     enum Step: String, Codable, CaseIterable, Sendable {
-        case welcome, name, family, enterCode, inviteFamily, talkTest, aiSetup, tryIt, done
+        case welcome, name, family, enterCode, inviteFamily, permissions, talkTest, aiSetup, tryIt, done
     }
     enum FamilyChoice: String, Codable, Sendable { case haveCode, selfSetup, later }
 
@@ -21,7 +21,7 @@ nonisolated struct OnboardingFlow: Equatable, Codable, Sendable {
     var isComplete: Bool { step == .done }
     /// 1-based position for "Step 2 of 6" style progress (branch screens share a slot).
     var progress: (current: Int, total: Int) {
-        let order: [Step] = [.welcome, .name, .family, .talkTest, .aiSetup, .tryIt]
+        let order: [Step] = [.welcome, .name, .family, .permissions, .talkTest, .aiSetup, .tryIt]
         let slot: Step = (step == .enterCode || step == .inviteFamily) ? .family : step
         return ((order.firstIndex(of: slot) ?? order.count - 1) + 1, order.count)
     }
@@ -40,19 +40,20 @@ nonisolated struct OnboardingFlow: Equatable, Codable, Sendable {
         switch choice {
         case .haveCode: step = .enterCode
         case .selfSetup: step = .inviteFamily
-        case .later: step = .talkTest
+        case .later: step = .permissions
         }
     }
 
     /// Pairing or registration succeeded (or the person skipped the invite screen).
-    mutating func familyConnected() { pendingCode = nil; step = .talkTest }
+    mutating func familyConnected() { pendingCode = nil; step = .permissions }
 
     mutating func back() {
         switch step {
         case .name: step = .welcome
         case .family: step = .name
         case .enterCode, .inviteFamily: step = .family
-        case .talkTest: step = familyChoice == .haveCode ? .enterCode : familyChoice == .selfSetup ? .inviteFamily : .family
+        case .permissions: step = familyChoice == .haveCode ? .enterCode : familyChoice == .selfSetup ? .inviteFamily : .family
+        case .talkTest: step = .permissions
         case .aiSetup: step = .talkTest
         case .tryIt: step = .aiSetup
         case .welcome, .done: break
@@ -62,6 +63,7 @@ nonisolated struct OnboardingFlow: Equatable, Codable, Sendable {
     mutating func next() {
         switch step {
         case .welcome: step = .name
+        case .permissions: step = .talkTest
         case .talkTest: step = .aiSetup
         case .aiSetup: step = .tryIt
         case .tryIt: step = .done

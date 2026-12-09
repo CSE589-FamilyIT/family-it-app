@@ -130,6 +130,7 @@ import SwiftUI
     /// `keepConversation`: opened from the notch bar, so show what it was showing instead of starting fresh.
     /// Opening is silent: "Tell me what you need." is on screen, not spoken every time.
     func show(listen: Bool = false, keepConversation: Bool = false) {
+        PermissionManager.shared.refresh()
         if notch.isShown { notch.hide() }
         if !isShown {
             // Reopening clears the last conversation, unless Mamo is still in the middle of something.

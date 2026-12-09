@@ -11,6 +11,7 @@ struct OnboardingView: View {
     @State private var aiStatus: String?
     @State private var startAtLogin = true
     @StateObject private var talk = TalkTest()
+    @ObservedObject private var permissions = PermissionManager.shared
 
     private var flow: OnboardingFlow { store.flow }
     private var careLink: CareLink { assistant.careLink }
@@ -70,6 +71,16 @@ struct OnboardingView: View {
             FamilyCodeEntry(initialCode: flow.pendingCode ?? "") { store.flow.familyConnected() }
         case .inviteFamily:
             inviteScreen
+        case .permissions:
+            title("Let Mamo help you")
+            paragraph("Mamo needs your OK for a few things. Choose Allow on each one. You can change these any time in Settings.")
+            PermissionsChecklist()
+            let missing = permissions.missingRequired
+            if !missing.isEmpty {
+                Text("Still needed: \(missing.joined(separator: ", ")). Mamo can’t hear you or help in other apps without them.")
+                    .font(MamoType.caption).foregroundStyle(MamoColors.accent).fixedSize(horizontal: false, vertical: true)
+            }
+            primary(missing.isEmpty ? "Continue" : "Continue anyway", symbol: "arrow.right") { store.flow.next() }
         case .talkTest:
             title("Let’s check that I can hear you")
             paragraph("Choose Start talking and say “Hello”.")
@@ -226,6 +237,7 @@ struct OnboardingView: View {
         case .family: text = "Is someone in your family helping you?"
         case .enterCode: text = "Enter the code from your family."
         case .inviteFamily: text = "I’ll make a code you can send to your family."
+        case .permissions: text = "Mamo needs your OK for a few things. Choose Allow on each one."
         case .talkTest: text = "Let’s check that I can hear you."
         case .aiSetup:
             text = "Your assistant."
