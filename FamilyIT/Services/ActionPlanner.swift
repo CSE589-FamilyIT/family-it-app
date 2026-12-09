@@ -214,7 +214,8 @@ import Foundation
             let text = String(decoding: help, as: UTF8.self)
             guard text.contains(selected == .codex ? "--output-schema" : "--json-schema"),
                   text.contains(selected == .codex ? "--ignore-user-config" : "--safe-mode") else {
-                throw AssistantFailure("Update \(selected.label) to a version supporting structured responses and isolated requests.")
+                // Too old, or the check timed out: let plan() fall back to the on-device model instead of failing.
+                throw GuidanceError.unavailable
             }
             compatible.insert(executable.path)
         }

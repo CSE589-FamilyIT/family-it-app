@@ -32,6 +32,10 @@ import Combine
     @Published private(set) var timings: [String] = []
     private var remainingActions: [ComputerAction] = []
     private var recentContext: [String] = []
+    /// What Mamo remembers about the person (on this Mac only).
+    let memories: MemoryStore
+    /// Learn lasting facts from conversations with the on-device model. Off in Settings → What Mamo remembers.
+    static let learningKey = "memoryLearning"
     private var sourceRequest = ""
     var isRecordingMeeting: Bool { runtime.isRecording }
     var meetingStatus: String { runtime.recorder.status }
@@ -140,7 +144,7 @@ import Combine
     func confirmWiFiName() { wifi.confirmObservedNetwork(); refreshWiFi(); speak(wifi.turn) }
     func reportWiFi(_ observation: WiFiFlow.Observation) { wifi.report(observation); refreshWiFi(); speak(wifi.turn) }
 
-    init(engine: TroubleshootingEngine = CodexTroubleshootingEngine(), planner: any ActionPlanning = ActionPlanner(), runtime: (any ActionExecuting)? = nil, speaksResponses: Bool = true, enableHoverGuide: Bool = true, careLink: CareLink? = nil, voice: (any SpeechOutput)? = nil, recognition: (any SpeechInput)? = nil) {
+    init(engine: TroubleshootingEngine = CodexTroubleshootingEngine(), planner: any ActionPlanning = ActionPlanner(), runtime: (any ActionExecuting)? = nil, speaksResponses: Bool = true, enableHoverGuide: Bool = true, careLink: CareLink? = nil, voice: (any SpeechOutput)? = nil, recognition: (any SpeechInput)? = nil, memories: MemoryStore? = nil) {
         self.engine = engine
         self.voice = voice ?? SpeechSynthesizerService()
         self.recognition = recognition ?? SpeechRecognitionService()
@@ -148,6 +152,7 @@ import Combine
         self.careLink = link
         self.onboarding = OnboardingStore(alreadySetUp: link.isPaired)
         self.planner = planner
+        self.memories = memories ?? .shared
         self.runtime = runtime ?? ActionRuntime(planner: planner)
         self.speaksResponses = speaksResponses
         if enableHoverGuide { zoomHoverGuide.start() }
@@ -164,6 +169,8 @@ import Combine
             Task { @MainActor in self?.internetChanged(online) }
         }
         ComputerUseAgent.askPerson = { [weak self] question in await self?.askDuringComputerUse(question) }
+        let store = self.memories
+        ComputerUseAgent.memoryContext = { task in store.contextBlock(for: task) }
         ComputerUseAgent.cancelQuestion = { [weak self] in self?.cancelComputerQuestion() }
         let status = wifiStatus
         self.careLink.wifiName = { await status.currentStatus().networkName }
@@ -185,6 +192,50 @@ import Combine
     /// A question Mamo asked while working on the screen. The next thing the person says answers it.
     @Published private(set) var computerQuestion: String?
     private var questionContinuation: CheckedContinuation<String?, Never>?
+
+    // MARK: Memory
+
+    private func handleMemory(_ intent: MemoryIntent) {
+        let reply: String
+        switch intent {
+        case .remember(let fact):
+            if MemoryText.isSecret(fact) {
+                reply = "I don’t keep passwords, codes or card numbers. Those stay with you."
+            } else if memories.remember(fact, source: .told) != nil {
+                reply = "Okay, I’ll remember that."
+            } else {
+                reply = "I didn’t catch what to remember. Try “Remember that my doctor is Dr. Patel.”"
+            }
+        case .forget(let what):
+            let removed = memories.forget(matching: what)
+            reply = removed.isEmpty ? "I don’t have anything about that." : "Okay, I’ve forgotten that."
+        case .forgetEverything:
+            memories.forgetAll()
+            reply = "Okay, I’ve forgotten everything I knew about you."
+        case .list:
+            let known = memories.memories
+            if known.isEmpty {
+                reply = "I don’t know much about you yet. You can tell me things like “Remember that my doctor is Dr. Patel.”"
+            } else {
+                let lines = known.suffix(10).map { MemoryIntent.secondPerson($0.text) }
+                reply = "Here’s what I remember: " + lines.joined(separator: " ") + (known.count > 10 ? " You can see everything in Settings." : "")
+            }
+        }
+        recentContext.append("User: \(sourceRequest)\nAssistant: \(reply)")
+        speak(.init(text: reply, kind: .completion))
+    }
+
+    /// Picks up lasting facts in the background with Apple's on-device model. Never blocks or speaks.
+    private func learn(from conversation: String) {
+        guard UserDefaults.standard.object(forKey: Self.learningKey) as? Bool ?? true, OnDeviceAssistant.isAvailable else { return }
+        let store = memories
+        let known = store.memories.map(\.text)
+        Task {
+            for fact in await OnDeviceAssistant.learnFacts(from: conversation, known: known) {
+                store.remember(fact, source: .learned)
+            }
+        }
+    }
 
     /// Shows and speaks `question`, then waits (up to 3 minutes) for the spoken answer. Used by computer use.
     func askDuringComputerUse(_ question: String) async -> String? {
@@ -226,6 +277,7 @@ import Combine
         typedProblem = ""; typedReply = ""; heardText = cleaned
         screen = .assistant; canRetry = false
         if CareTriggers.isFamilyHelpRequest(cleaned) { askFamilyForHelp(); return }
+        if let intent = MemoryIntent.parse(cleaned) { handleMemory(intent); return }
         if sessionRequest == nil { sessionRequest = cleaned }
         let started = Date()
         if let local = ActionRouter.route(cleaned) {
@@ -254,7 +306,8 @@ import Combine
         task = Task { [weak self] in
             guard let self else { return }
             do {
-                let context = recentContext.suffix(4).joined(separator: "\n") +
+                let memory = memories.contextBlock(for: cleaned)
+                let context = (memory.isEmpty ? "" : memory + "\n") + recentContext.suffix(4).joined(separator: "\n") +
                     "\nMeeting notes: \(isRecordingMeeting ? "recording" : "stopped"); summary available: \(!runtime.summary.isEmpty)"
                 let plan = try await planner.plan(cleaned, context: context)
                 guard token == ticket, !Task.isCancelled else { return }
@@ -287,6 +340,7 @@ import Combine
             if remainingActions.isEmpty {
                 currentTurn = .init(text: plan.reply.isEmpty ? "Tell me what you’d like to do." : plan.reply, kind: .question)
                 recentContext.append("User: \(sourceRequest)\nAssistant: \(plan.reply)")
+                learn(from: recentContext.suffix(3).joined(separator: "\n"))
                 speak(currentTurn!)
             } else { executeRemaining() }
         } catch { show(error); reportFailure(error) }
@@ -340,6 +394,7 @@ import Combine
                 }
                 currentTurn = .init(text: ActionFeedback.completion(completedResults), kind: .completion)
                 outcome = .completed
+                learn(from: (recentContext.suffix(3) + ["User: \(sourceRequest)", "Mamo did: \(completedResults.joined(separator: " "))"]).joined(separator: "\n"))
                 if recentContext.count > 8 { recentContext.removeFirst(recentContext.count - 8) }
                 speak(currentTurn!)
             } catch let selection as ActionSelectionNeeded {
@@ -549,7 +604,9 @@ import Combine
             // The screen task is still running: hand the answer back and keep working.
             activity = .preparing
             currentTurn = AssistantTurn(text: "Thanks. Carrying on.", kind: .reassurance)
-            answerComputerQuestion(text.trimmingCharacters(in: .whitespacesAndNewlines))
+            let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let question = computerQuestion { learn(from: "User asked Mamo: \(sourceRequest)\nMamo asked: \(question)\nUser answered: \(answer)") }
+            answerComputerQuestion(answer)
             return
         }
         guard !isPreparing else { return }
