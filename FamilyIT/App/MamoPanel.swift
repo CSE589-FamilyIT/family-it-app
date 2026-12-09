@@ -58,6 +58,8 @@ import SwiftUI
     private let panel = MamoPanelWindow(size: MamoPanelController.size)
     private let menu: MamoStatusMenu
     private let fnMonitor = FnKeyMonitor()
+    /// fn while the panel is closed: a small bar under the notch instead of the full panel.
+    private let notch = NotchOverlay()
     /// This fn press started listening (so letting go, or a shortcut, ends it).
     private var startedByHold = false
     private var escMonitor: Any?
@@ -94,6 +96,7 @@ import SwiftUI
             DispatchQueue.main.async { self?.assistantChanged() }
         }
         fnMonitor.onEvent = { [weak self] in self?.fnEvent($0) }
+        notch.attach(assistant) { [weak self] in self?.show(keepConversation: true) }
         fnMonitor.start()
         MamoStatusMenu.promptForAccessibilityOnce()
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -115,10 +118,12 @@ import SwiftUI
 
     var isShown: Bool { panel.isVisible }
 
-    func show(listen: Bool = false, sayPrompt: Bool = false) {
+    /// `keepConversation`: opened from the notch bar, so show what it was showing instead of starting fresh.
+    func show(listen: Bool = false, sayPrompt: Bool = false, keepConversation: Bool = false) {
+        if notch.isShown { notch.hide() }
         if !isShown {
             // Reopening clears the last conversation, unless Mamo is still in the middle of something.
-            if model.intro == nil, model.phase.clearsOnReopen, assistant.onboarding.flow.isComplete {
+            if !keepConversation, model.intro == nil, model.phase.clearsOnReopen, assistant.onboarding.flow.isComplete {
                 assistant.returnHome()
             }
             place()
@@ -180,7 +185,8 @@ import SwiftUI
             if startedByHold { assistant.cancelListening() }
             startedByHold = false
         case .tapped:
-            if assistant.isListening { assistant.finishListening() } else { _ = beginListening() }
+            if assistant.isListening { assistant.finishListening() }
+            else if beginListening() { notch.handsFree = true }
         }
     }
 
@@ -191,7 +197,11 @@ import SwiftUI
             return assistant.isListening
         }
         if !isShown {
-            show(listen: true)
+            // Panel closed: listen with the small notch bar so the app in use stays uncovered.
+            if model.intro == nil, model.phase.clearsOnReopen { assistant.returnHome() }
+            notch.handsFree = false
+            assistant.startListening()
+            if assistant.isListening { notch.show() }
         } else {
             guard model.phase.acceptsFn else { return false }
             model.intro = nil
