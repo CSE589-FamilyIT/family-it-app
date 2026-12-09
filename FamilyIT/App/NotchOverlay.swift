@@ -67,6 +67,8 @@ import SwiftUI
     /// Keeps the panel up while Mamo is busy; tucks it away once the answer has had time to be read.
     private func evaluate() {
         guard isShown, let assistant else { return }
+        // Taking notes with the panel closed: stay up as the visible "recording" sign until notes stop.
+        if assistant.isRecordingMeeting, !assistant.isListening, !assistant.isPreparing { hideWork?.cancel(); return }
         switch assistant.activity {
         case .listening, .preparing, .speaking:
             hideWork?.cancel()
@@ -86,7 +88,8 @@ import SwiftUI
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
-    /// Mamo is waiting on a click only the full panel offers: a choice, a confirmation, or Wi-Fi steps.
+    /// Mamo is waiting on the person: a choice, a confirmation, or Wi-Fi steps. All can be answered by voice
+    /// (hold fn), so the bar never sends them to the big panel; clicking it still opens the panel.
     static func needsYou(_ assistant: VoiceAssistantViewModel) -> Bool {
         guard !assistant.isPreparing, !assistant.isListening else { return false }
         return !assistant.actionChoices.isEmpty || assistant.hasPendingAction || assistant.isWiFiFlow
@@ -187,14 +190,12 @@ struct NotchView: View {
                 }
                 Spacer(minLength: 0)
             }
-            if NotchOverlay.needsYou(assistant) {
-                Button(action: overlay.openMamo) {
-                    Text("Open Mamo").font(.system(size: 14, weight: .semibold)).foregroundStyle(.black)
-                        .padding(.horizontal, 18).padding(.vertical, 7)
-                        .background(.white, in: Capsule())
+            if let hint {
+                HStack(spacing: 8) {
+                    Text(hint).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    Text("Click to open Mamo").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
                 }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .foregroundStyle(.white)
@@ -211,8 +212,20 @@ struct NotchView: View {
         .accessibilityHint("Opens Mamo")
     }
 
+    /// What the person can do from here without opening the panel.
+    private var hint: String? {
+        if assistant.isListening { return nil }
+        if assistant.computerQuestion != nil || NotchOverlay.needsYou(assistant) || NotchOverlay.asksSomething(assistant) {
+            return "Hold fn to answer"
+        }
+        if assistant.isRecordingMeeting, !assistant.isPreparing { return "Hold fn and say “stop taking notes”" }
+        return nil
+    }
+
     @ViewBuilder private var indicator: some View {
-        if assistant.computerQuestion != nil, !assistant.isListening {
+        if assistant.isRecordingMeeting, !assistant.isListening, !assistant.isPreparing, assistant.computerQuestion == nil {
+            Circle().fill(.red).frame(width: 14, height: 14)
+        } else if assistant.computerQuestion != nil, !assistant.isListening {
             Image(systemName: "questionmark.bubble.fill").font(.system(size: 20)).foregroundStyle(.orange)
         } else {
             activityIndicator
@@ -241,6 +254,7 @@ struct NotchView: View {
 
     private var title: String {
         if assistant.computerQuestion != nil, !assistant.isListening { return "Mamo has a question" }
+        if assistant.isRecordingMeeting, !assistant.isListening, !assistant.isPreparing { return "Taking notes" }
         switch assistant.activity {
         case .listening: return "Listening…"
         case .preparing: return "Working on it…"
@@ -253,7 +267,10 @@ struct NotchView: View {
     }
 
     private var detail: String {
-        if let question = assistant.computerQuestion, !assistant.isListening { return question + "\nHold fn to answer." }
+        if let question = assistant.computerQuestion, !assistant.isListening { return question }
+        if assistant.isRecordingMeeting, !assistant.isListening, !assistant.isPreparing {
+            return assistant.meetingStatus.isEmpty ? "Listening to the conversation." : assistant.meetingStatus
+        }
         switch assistant.activity {
         case .listening:
             if !assistant.heardText.isEmpty { return String(assistant.heardText.suffix(90)) }

@@ -261,8 +261,13 @@ import SwiftUI
             }
         }
         wasOnboarded = onboarded
-        // Working on the screen with the panel tucked away: questions appear in the notch bar.
-        if assistant.computerQuestion != nil, !isShown, !notch.isShown { notch.show() }
+        // Panel closed: everything still works, shown in the small notch bar instead of opening the panel.
+        // Work in progress, something spoken (a family reply, a result), a question, or notes being taken.
+        if !isShown, !notch.isShown, model.intro == nil, assistant.onboarding.flow.isComplete,
+           assistant.isPreparing || assistant.isListening || assistant.activity == .speaking
+            || assistant.computerQuestion != nil || assistant.isRecordingMeeting {
+            notch.show()
+        }
     }
 
     private func updateIcon() {
