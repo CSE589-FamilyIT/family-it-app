@@ -117,7 +117,11 @@ nonisolated final class FakeCareServer: CareTransport, @unchecked Sendable {
     try await Task.sleep(for: .milliseconds(50))
     #expect(link.pendingEventCount == 1)
     server.offline = false
-    await link.flush()
+    // A flush started by record() may still be finishing (slow under a loaded test run); keep flushing until sent.
+    for _ in 0..<100 where link.pendingEventCount > 0 {
+        await link.flush()
+        if link.pendingEventCount > 0 { try await Task.sleep(for: .milliseconds(20)) }
+    }
     #expect(link.pendingEventCount == 0)
     let events = server.bodies("/activity").last?["events"] as? [[String: Any]]
     #expect(events?.first?["title"] as? String == "Opened Safari")

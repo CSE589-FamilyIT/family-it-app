@@ -8,6 +8,7 @@ struct PanelView: View {
     @EnvironmentObject private var assistant: VoiceAssistantViewModel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Namespace private var stone
+    @ObservedObject private var permissions = PermissionManager.shared
 
     var body: some View {
         let phase = model.phase
@@ -137,6 +138,7 @@ struct PanelView: View {
             if !assistant.heardText.isEmpty { youLine(assistant.heardText) }
             if let line = turnText { mamoLine(line) }
             else if phase == .ready { mamoLine(assistant.isOnline ? PanelCopy.ready : PanelCopy.readyOffline) }
+            if phase == .ready, !permissions.missingRequired.isEmpty { permissionReminder }
             extras(phase)
         }
     }
@@ -163,6 +165,25 @@ struct PanelView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// A needed permission is off (e.g. after an update, or setup was skipped): one tap to fix it in Settings.
+    private var permissionReminder: some View {
+        Button(action: model.openSettings) {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 22)).foregroundStyle(MamoColors.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Mamo needs your OK").font(MamoType.label)
+                    Text("Turn on \(permissions.missingRequired.joined(separator: ", ")) in Settings.")
+                        .font(MamoType.caption).lineLimit(2).minimumScaleFactor(0.85).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(MamoFillButtonStyle(fill: .white, pressed: MamoColors.sand, shape: RoundedRectangle(cornerRadius: 20, style: .continuous)))
+        .accessibilityHint("Opens Mamo Settings")
     }
 
     /// Short replies stay big; longer ones step down so they fit the 400 pt panel without endless scrolling.

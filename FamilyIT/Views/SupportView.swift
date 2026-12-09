@@ -2,6 +2,10 @@ import SwiftUI
 import AVFoundation
 import Contacts
 import ApplicationServices
+import Combine
+
+/// Polls permission state while a permissions screen is open; System Settings changes arrive without notification.
+private let permissionPoll = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
 struct PreferencesView: View {
     @AppStorage("voiceEnabled") private var voiceEnabled = true
@@ -31,6 +35,9 @@ struct PreferencesView: View {
     @State private var confirmForgetAll = false
     var body: some View {
         Form {
+            Section("Permissions") {
+                PermissionsChecklist(compact: true)
+            }
             Section("What Mamo remembers") {
                 Text("Mamo remembers helpful things about you, like your doctor, your insurance or who calls on Sundays, so it doesn’t have to ask again. Say “Remember that…”, “Forget…”, or “What do you remember about me?”. Memories stay on this Mac; the ones that fit a request are sent with it to the assistant. Mamo never keeps passwords, codes or card numbers.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -75,9 +82,19 @@ struct PreferencesView: View {
                     else if claudeSignedIn == false { Text("Run “claude” in Terminal to sign in").font(.caption).foregroundStyle(.secondary) }
                 }
                 Button("Check again") { refreshComputerAccess() }
-                Text("After turning on Screen Recording, quit and reopen Mamo.").font(.caption).foregroundStyle(.secondary)
+                if !computerAccess.screenRecording {
+                    HStack {
+                        Text("After turning on Screen Recording, reopen Mamo.").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Reopen Mamo") { PermissionManager.relaunch() }
+                    }
+                }
             }
             .task { refreshComputerAccess() }
+            .onReceive(permissionPoll) { _ in
+                let now = ComputerUseAccess.current
+                if now != computerAccess { computerAccess = now }
+            }
             Section("Family connection") {
                 if careLink.isPaired {
                     Label("Connected. Your family is told when you ask for help, and can see a recap of what Mamo did.", systemImage: "person.2.fill")
@@ -260,7 +277,7 @@ struct SupportView: View {
     let page: String
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var assistant: VoiceAssistantViewModel
-    @StateObject private var permissions = PermissionManager()
+    @ObservedObject private var permissions = PermissionManager.shared
     @Environment(\.scenePhase) private var phase
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -275,7 +292,10 @@ struct SupportView: View {
                         permission("Accessibility", detail: "Lets you hold fn to talk from any app, reads meeting links in your open Safari invitation, and explains Zoom preview controls under your pointer. Typed keys and page content stay on this Mac.",
                                    enabled: permissions.accessibility)
                         permission("Contacts", detail: "Finds recipients locally by name. Enable access when you want to message a contact.",
-                                   enabled: CNContactStore.authorizationStatus(for: .contacts) == .authorized)
+                                   enabled: permissions.contacts == .authorized)
+                        permission("Screen & System Audio Recording", detail: "Lets meeting notes hear the other side of a call. After turning it on, reopen Mamo.",
+                                   enabled: permissions.screenRecording)
+                        if !permissions.screenRecording { Button("Reopen Mamo") { PermissionManager.relaunch() } }
                         Text("Meeting notes require Microphone, Speech Recognition, and Screen & System Audio Recording access. Recording starts only when requested; Stop notes ends capture.")
                         Button("Open capture settings") { assistant.propose(.init(type: .openSettings, element: "Screen Recording")) }
                         Text("You can turn any permission off in System Settings → Privacy & Security. Typing always remains available.")
@@ -300,6 +320,7 @@ struct SupportView: View {
         .background(MamoColors.warmBackground)
         .onAppear { permissions.refresh() }
         .onChange(of: phase) { _, value in if value == .active { permissions.refresh() } }
+        .onReceive(permissionPoll) { _ in permissions.refresh() }
     }
     private func permission(_ name: String, detail: String, enabled: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {

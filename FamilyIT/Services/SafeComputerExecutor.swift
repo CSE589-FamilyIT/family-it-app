@@ -2,15 +2,155 @@
 import ApplicationServices
 import AVFoundation
 import Speech
+import Contacts
+import CoreLocation
 
-@MainActor final class PermissionManager: ObservableObject {
+/// Everything Mamo needs from macOS, in one place: what's granted, and how to ask for each.
+/// Used by the setup checklist, Settings, and the panel's "Mamo needs permission" reminder.
+@MainActor final class PermissionManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+    static let shared = PermissionManager()
+
     @Published var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @Published var speech = SFSpeechRecognizer.authorizationStatus()
     @Published var accessibility = AXIsProcessTrusted()
+    @Published var contacts = CNContactStore.authorizationStatus(for: .contacts)
+    /// macOS caches this per process; a new grant only shows after Mamo relaunches.
+    @Published var screenRecording = CGPreflightScreenCaptureAccess()
+    @Published var location: CLAuthorizationStatus = CLLocationManager().authorizationStatus
+    /// Apple events to Notes and Messages (saving notes, sending texts).
+    @Published var automation: [String: AutomationState] = [:]
+    private let locationManager = CLLocationManager()
+
+    enum AutomationState: Equatable, Sendable { case granted, denied, notAsked, appNotRunning }
+    nonisolated static let automationTargets = [("com.apple.Notes", "Notes"), ("com.apple.MobileSMS", "Messages")]
+
+    override init() {
+        super.init()
+        locationManager.delegate = self
+        refreshAutomation()
+    }
+
+    /// The ones Mamo can't work without: hearing you, understanding you, and fn from any app.
+    var missingRequired: [String] {
+        var missing: [String] = []
+        if microphone != .authorized { missing.append("Microphone") }
+        if speech != .authorized { missing.append("Speech Recognition") }
+        if !accessibility { missing.append("Accessibility") }
+        return missing
+    }
+
     func refresh() {
-        microphone = AVCaptureDevice.authorizationStatus(for: .audio)
-        speech = SFSpeechRecognizer.authorizationStatus()
-        accessibility = AXIsProcessTrusted()
+        // Assign only on change so polling does not re-render the view every tick.
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio); if mic != microphone { microphone = mic }
+        let sp = SFSpeechRecognizer.authorizationStatus(); if sp != speech { speech = sp }
+        let ax = AXIsProcessTrusted(); if ax != accessibility { accessibility = ax }
+        let cn = CNContactStore.authorizationStatus(for: .contacts); if cn != contacts { contacts = cn }
+        let sr = CGPreflightScreenCaptureAccess(); if sr != screenRecording { screenRecording = sr }
+        let loc = locationManager.authorizationStatus; if loc != location { location = loc }
+    }
+
+    // MARK: Asking
+
+    func requestMicrophone() async {
+        if microphone == .notDetermined { _ = await AVCaptureDevice.requestAccess(for: .audio) } else { Self.openPane("Privacy_Microphone") }
+        refresh()
+    }
+
+    func requestSpeech() async {
+        if speech == .notDetermined { _ = await Self.requestSpeechAuthorization() } else { Self.openPane("Privacy_SpeechRecognition") }
+        refresh()
+    }
+
+    func requestAccessibility() {
+        // Shows macOS's own prompt with an "Open System Settings" button, then we open the right page too.
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        Self.openPane("Privacy_Accessibility")
+    }
+
+    func requestScreenRecording() {
+        if !CGRequestScreenCaptureAccess() { Self.openPane("Privacy_ScreenCapture") }
+        refresh()
+    }
+
+    func requestContacts() async {
+        if contacts == .notDetermined { _ = try? await CNContactStore().requestAccess(for: .contacts) } else { Self.openPane("Privacy_Contacts") }
+        refresh()
+    }
+
+    func requestLocation() {
+        if location == .notDetermined { locationManager.requestWhenInUseAuthorization() } else { Self.openPane("Privacy_LocationServices") }
+    }
+
+    /// Asks macOS to let Mamo control Notes and Messages now, instead of in the middle of the first note or text.
+    /// The apps are started hidden if needed, because macOS can only ask about a running app.
+    func requestAutomation() async {
+        for (bundleID, _) in Self.automationTargets {
+            if automation[bundleID] == .denied { Self.openPane("Privacy_Automation"); continue }
+            if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty,
+               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.activates = false
+                configuration.hides = true
+                _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+                try? await Task.sleep(for: .milliseconds(800))
+            }
+            automation[bundleID] = await Self.automationState(bundleID, ask: true)
+        }
+    }
+
+    func refreshAutomation() {
+        Task {
+            for (bundleID, _) in Self.automationTargets {
+                let state = await Self.automationState(bundleID, ask: false)
+                if automation[bundleID] != state { automation[bundleID] = state }
+            }
+        }
+    }
+
+    var automationGranted: Bool { Self.automationTargets.allSatisfy { automation[$0.0] == .granted } }
+
+    // These run on background threads (system callbacks, a blocking Apple Events check): keep them nonisolated
+    // so Swift's main-actor checks never trap.
+    private nonisolated static func requestSpeechAuthorization() async -> Bool {
+        await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+        }
+    }
+
+    private nonisolated static func automationState(_ bundleID: String, ask: Bool) async -> AutomationState {
+        await Task.detached {
+            var target = AEAddressDesc()
+            guard let data = bundleID.data(using: .utf8) else { return AutomationState.notAsked }
+            let created = data.withUnsafeBytes { bytes in
+                AECreateDesc(typeApplicationBundleID, bytes.baseAddress, data.count, &target)
+            }
+            guard created == noErr else { return .notAsked }
+            defer { AEDisposeDesc(&target) }
+            switch AEDeterminePermissionToAutomateTarget(&target, typeWildCard, typeWildCard, ask) {
+            case noErr: return .granted
+            case OSStatus(errAEEventNotPermitted): return .denied
+            case OSStatus(procNotFound): return .appNotRunning
+            default: return .notAsked
+            }
+        }.value
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in self.refresh() }
+    }
+
+    static func openPane(_ anchor: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") { NSWorkspace.shared.open(url) }
+    }
+
+    /// Quits and reopens Mamo so macOS applies a newly granted Screen Recording permission.
+    static func relaunch() {
+        let path = Bundle.main.bundlePath
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", path]
+        try? task.run()
+        NSApp.terminate(nil)
     }
     static let settingURLs: [String: String] = [
         "General": "x-apple.systempreferences:com.apple.systempreferences",
@@ -83,7 +223,7 @@ import Speech
                 throw GuidanceError.targetChanged
             }
             NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first?.activate()
-            return "The note was created and opened in Notes."
+            return "Created your note."
         case .inspect, .click, .typeText:
             guard AXIsProcessTrusted() else { throw GuidanceError.permission }
             guard let id = bundleIDs[action.application!],
@@ -117,7 +257,7 @@ import Speech
                     throw GuidanceError.targetChanged
                 }
             }
-            return "The confirmed action succeeded. What do you see?"
+            return "Done. What do you see?"
         }
     }
     private func runAppleScript(_ source: String, arguments: [String]) async -> Bool {

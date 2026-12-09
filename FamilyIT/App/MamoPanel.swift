@@ -107,7 +107,8 @@ import SwiftUI
         fnMonitor.onEvent = { [weak self] in self?.fnEvent($0) }
         notch.attach(assistant) { [weak self] in self?.show(keepConversation: true) }
         fnMonitor.start()
-        MamoStatusMenu.promptForAccessibilityOnce()
+        // Setup's permissions step asks for Accessibility in context; only nag at launch if setup is already done.
+        if assistant.onboarding.flow.isComplete { MamoStatusMenu.promptForAccessibilityOnce() }
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53, let self, panel.isKeyWindow else { return event }
             escPressed()
@@ -130,6 +131,7 @@ import SwiftUI
     /// `keepConversation`: opened from the notch bar, so show what it was showing instead of starting fresh.
     /// Opening is silent: "Tell me what you need." is on screen, not spoken every time.
     func show(listen: Bool = false, keepConversation: Bool = false) {
+        PermissionManager.shared.refresh()
         if notch.isShown { notch.hide() }
         if !isShown {
             // Reopening clears the last conversation, unless Mamo is still in the middle of something.
