@@ -54,6 +54,18 @@ struct PanelView: View {
             }
             Text("Mamo").font(MamoType.label)
             Spacer(minLength: 0)
+            if phase != .splash {
+                Button(action: model.openSettings) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(MamoFillButtonStyle(fill: .white, pressed: MamoColors.sand, shape: Circle()))
+                .frame(width: 48, height: 48)
+                .keyboardShortcut(",", modifiers: .command)
+                .help("Settings")
+                .accessibilityLabel("Settings")
+            }
             Button(action: model.hide) {
                 Image(systemName: "xmark")
                     .font(.system(size: 16, weight: .bold))

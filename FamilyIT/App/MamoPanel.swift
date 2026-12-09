@@ -7,6 +7,7 @@ import SwiftUI
     @Published var intro: PanelPhase.Intro?
     let assistant: VoiceAssistantViewModel
     var hide: () -> Void = {}
+    var openSettings: () -> Void = {}
 
     init(assistant: VoiceAssistantViewModel) {
         self.assistant = assistant
@@ -88,6 +89,8 @@ import SwiftUI
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         model.hide = { [weak self] in self?.hide() }
+        // The panel floats above other windows, so step it aside while Settings is open.
+        model.openSettings = { [weak self] in self?.hide(); self?.openSettings() }
         menu.talk = { [weak self] in self?.show(listen: true) }
         menu.openSettings = { [weak self] in self?.openSettings() }
 
