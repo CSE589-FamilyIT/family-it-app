@@ -58,6 +58,8 @@ import SwiftUI
     private let panel = MamoPanelWindow(size: MamoPanelController.size)
     private let menu: MamoStatusMenu
     private let fnMonitor = FnKeyMonitor()
+    /// This fn press started listening (so letting go, or a shortcut, ends it).
+    private var startedByHold = false
     private var escMonitor: Any?
     private var observation: AnyCancellable?
     private var settingsWindow: NSWindow?
@@ -91,7 +93,7 @@ import SwiftUI
         observation = assistant.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.assistantChanged() }
         }
-        fnMonitor.onEvent = { [weak self] _ in self?.fnTapped() }
+        fnMonitor.onEvent = { [weak self] in self?.fnEvent($0) }
         fnMonitor.start()
         MamoStatusMenu.promptForAccessibilityOnce()
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -162,21 +164,40 @@ import SwiftUI
         }
     }
 
-    private func fnTapped() {
-        guard MamoStatusMenu.fnEnabled else { return }
-        guard model.intro != .splash else { return }
-        guard assistant.onboarding.flow.isComplete else {
-            if isShown { assistant.toggleListening() } // the setup's microphone check
-            return
+    /// Hold fn and talk; let go to send. A quick tap starts hands-free listening, and the next tap sends.
+    private func fnEvent(_ event: FnKeyMonitor.Event) {
+        guard MamoStatusMenu.fnEnabled, model.intro != .splash else { return }
+        switch event {
+        case .holdBegan:
+            startedByHold = false
+            guard !assistant.isListening else { return } // already listening hands-free: letting go sends
+            startedByHold = beginListening()
+        case .holdEnded:
+            startedByHold = false
+            assistant.finishListening()
+        case .holdCancelled:
+            // fn turned out to be part of a shortcut (fn+arrow): drop what this press started, send nothing.
+            if startedByHold { assistant.cancelListening() }
+            startedByHold = false
+        case .tapped:
+            if assistant.isListening { assistant.finishListening() } else { _ = beginListening() }
         }
-        if !isShown { show(listen: true); return }
-        let phase = model.phase
-        guard phase.acceptsFn else { return }
-        if case .listening = phase { assistant.finishListening() }
-        else {
+    }
+
+    /// Opens the panel if needed and starts listening. Returns whether listening started.
+    private func beginListening() -> Bool {
+        guard assistant.onboarding.flow.isComplete else {
+            if isShown { assistant.startListening() } // the setup's microphone check
+            return assistant.isListening
+        }
+        if !isShown {
+            show(listen: true)
+        } else {
+            guard model.phase.acceptsFn else { return false }
             model.intro = nil
             assistant.startListening()
         }
+        return assistant.isListening
     }
 
     private func escPressed() {
