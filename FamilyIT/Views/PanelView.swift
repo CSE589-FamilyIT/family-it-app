@@ -115,7 +115,7 @@ struct PanelView: View {
         default:
             if !assistant.heardText.isEmpty { youLine(assistant.heardText) }
             if let line = turnText { mamoLine(line) }
-            else if phase == .ready { mamoLine(PanelCopy.ready) }
+            else if phase == .ready { mamoLine(assistant.isOnline ? PanelCopy.ready : PanelCopy.readyOffline) }
             extras(phase)
         }
     }

@@ -101,6 +101,7 @@ enum PanelPhase: Equatable, Sendable {
 /// Mamo's fixed lines. Display text and spoken text are the same sentence, except "fn" is spelled for speech.
 enum PanelCopy {
     static let ready = "Tell me what you need."
+    static let readyOffline = "Your Mac is offline. I can still open apps and settings, take notes, and help you get back online. Just say “Help me get online”."
     static let welcome = "Try it: hold fn and tell me what you need, then let go. Or tap the button."
     static let didntCatch = "Sorry, I didn't catch that. Could you say it again?"
 

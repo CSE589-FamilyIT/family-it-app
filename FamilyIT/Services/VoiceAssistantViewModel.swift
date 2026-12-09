@@ -58,6 +58,10 @@ import Combine
     private let wifiStatus: any WiFiStatusProviding = WiFiStatusService()
     private let wifiLocation = WiFiLocationPermission()
     @Published private(set) var wifiState: WiFiFlow.State = .inactive
+    /// False while this Mac has no internet. Mamo still works, using only what's on the Mac.
+    @Published private(set) var isOnline = InternetMonitor.shared.isOnline
+    private var internetListener: UUID?
+    private var pendingHelpTitle: String?
     var isWiFiFlow: Bool { wifiState != .inactive }
     var acceptsWiFiInput: Bool { !isWiFiFlow || wifiState == .askingForNetworkName }
     // The archived presentation build owns the fixed flow; this build accepts general requests.
@@ -101,6 +105,36 @@ import Combine
             refreshWiFi(); speak(wifi.turn)
         }
     }
+    /// "Help me get online" / "my internet isn't working": checks Wi-Fi and the internet on this Mac,
+    /// then walks the person through the one step that fits. Works with no internet at all.
+    private func helpGetOnline() {
+        activity = .preparing
+        isWorking = true
+        backendLabel = "On your Mac"
+        currentTurn = AssistantTurn(text: "Let me check your connection.", kind: .reassurance)
+        let token = ticket
+        let status = wifiStatus
+        task = Task { [weak self] in
+            async let wifiNow = status.currentStatus()
+            let works = await InternetMonitor.shared.check()
+            let situation = InternetHelp.situation(wifi: await wifiNow, internetWorks: works)
+            guard let self, token == ticket, !Task.isCancelled else { return }
+            isOnline = works
+            sessionSteps.append("Checked the internet connection")
+            switch situation {
+            case .wifiDisconnected:
+                // Joining a network is the existing Wi-Fi flow: it asks for the network name and opens settings.
+                wifi.start("")
+                refreshWiFi()
+                speak(.init(text: InternetHelp.turn(for: situation).text + " " + wifi.turn.text, kind: .question))
+            case .wifiOff:
+                speak(InternetHelp.turn(for: situation))
+                _ = try? await executor.execute(WiFiFlow.settingsAction)
+            case .online, .noInternet:
+                speak(InternetHelp.turn(for: situation))
+            }
+        }
+    }
     func retryWiFi() { wifi.retry(); continueWiFi() }
     func allowWiFiChecks() { wifiLocation.request() }
     func confirmWiFiName() { wifi.confirmObservedNetwork(); refreshWiFi(); speak(wifi.turn) }
@@ -125,6 +159,9 @@ import Combine
         }
         careObservation = self.careLink.objectWillChange.merge(with: onboarding.objectWillChange, updater.objectWillChange).sink { [weak self] _ in
             self?.objectWillChange.send()
+        }
+        internetListener = InternetMonitor.shared.onChange { [weak self] online in
+            Task { @MainActor in self?.internetChanged(online) }
         }
         let status = wifiStatus
         self.careLink.wifiName = { await status.currentStatus().networkName }
@@ -171,6 +208,7 @@ import Combine
             continueWiFi()
             return
         }
+        if InternetIntent.isRequest(cleaned) { helpGetOnline(); return }
         activity = .preparing
         currentTurn = AssistantTurn(text: "", kind: .reassurance)
         isWorking = true
@@ -206,7 +244,8 @@ import Combine
                     return value
                 }
                 if remainingActions.contains(where: { $0.type == .shareSummary }) { throw GuidanceError.unsafeAction }
-            } else if !FamilySettings.sendsWithoutConfirmation() {
+            } else if !isOnline || !FamilySettings.sendsWithoutConfirmation() {
+                // Offline, a message can't go out yet: leave it as a draft the person sends once back online.
                 // The family asked to review messages first: sends become drafts that need Continue.
                 remainingActions = remainingActions.map { action in
                     action.type == .sendMessage ? .init(type: .draftMessage, application: action.application, text: action.text) : action
@@ -733,9 +772,27 @@ extension VoiceAssistantViewModel {
             return
         }
         careLink.record(CareActivityEvent(kind: .help, actor: "person", title: "Asked family for help"))
-        escalate(title: "\(careLink.personName) asked for your help")
+        let title = "\(careLink.personName) asked for your help"
+        guard isOnline else {
+            // Help requests aren't queued by the device API; hold this one and send it the moment the Mac is back online.
+            pendingHelpTitle = title
+            currentTurn = AssistantTurn(text: "Your Mac isn’t online right now, so I can’t reach your family yet. I’ll tell them as soon as it’s back online. If it’s urgent, please phone them. Say “Help me get online” and I’ll help fix the connection.", kind: .instruction)
+            speak(currentTurn!)
+            return
+        }
+        escalate(title: title)
         currentTurn = AssistantTurn(text: "I’ve let your family know you’d like help. Their replies will appear here.", kind: .reassurance)
         speak(currentTurn!)
+    }
+
+    /// Back online: send a help request that was asked for while offline.
+    private func internetChanged(_ online: Bool) {
+        isOnline = online
+        guard online, let title = pendingHelpTitle, careLink.isPaired else { return }
+        pendingHelpTitle = nil
+        escalate(title: title)
+        caregiverAnnouncements.append(AssistantTurn(text: "You’re back online. I’ve let your family know you wanted help.", kind: .reassurance))
+        drainCaregiverAnnouncements()
     }
 
     var caregiverReply: CareReply? { careLink.latestCaregiverReply }
