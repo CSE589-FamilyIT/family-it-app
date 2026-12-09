@@ -107,7 +107,8 @@ import SwiftUI
         fnMonitor.onEvent = { [weak self] in self?.fnEvent($0) }
         notch.attach(assistant) { [weak self] in self?.show(keepConversation: true) }
         fnMonitor.start()
-        MamoStatusMenu.promptForAccessibilityOnce()
+        // Setup's permissions step asks for Accessibility in context; only nag at launch if setup is already done.
+        if assistant.onboarding.flow.isComplete { MamoStatusMenu.promptForAccessibilityOnce() }
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53, let self, panel.isKeyWindow else { return event }
             escPressed()
