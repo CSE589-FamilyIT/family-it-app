@@ -356,6 +356,7 @@ import Combine
         task = Task { [weak self] in
             guard let self else { return }
             var done: [ComputerAction] = []
+            var escalated = false
             defer { if !done.isEmpty { recordCompleted(done) } }
             do {
                 await announce(ActionFeedback.introduction(remainingActions))
@@ -372,7 +373,20 @@ import Combine
                     mutationInFlight = true
                     let result: ExecutionResult
                     do { result = try await runtime.execute(action) }
-                    catch { mutationInFlight = false; throw error }
+                    catch {
+                        mutationInFlight = false
+                        // A built-in step couldn't finish (app not found, no link…): do the rest on the screen
+                        // instead of stopping halfway, when Mamo can.
+                        guard !escalated, ComputerUseAgent.canEscalate(action, after: error), ComputerUseAgent.canTakeOver,
+                              token == ticket, !Task.isCancelled else { throw error }
+                        escalated = true
+                        let already = done.isEmpty ? "" : " Already done: " + done.map(\.safeLogDescription).joined(separator: " ")
+                        let task = String((sourceRequest + "." + already).prefix(1000))
+                        remainingActions = [ComputerAction(type: .useComputer, text: task)]
+                        await announce("That didn’t work the quick way, so I’ll do it on the screen. Press Esc to stop me.")
+                        guard token == ticket, !Task.isCancelled else { return }
+                        continue
+                    }
                     mutationInFlight = false
                     guard token == ticket, !Task.isCancelled else {
                         if case .completed = result { recordCompleted([action]) }

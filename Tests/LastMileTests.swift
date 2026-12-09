@@ -37,3 +37,42 @@ import Foundation
     #expect(throws: GuidanceError.self) { try ActionPlan.decode(Data(unsafe.utf8)) }
     #expect(throws: GuidanceError.self) { try ActionPlan.decode(Data(#"{"reply":"","actions":[{"type":"open_url","text":"file:///etc/passwd","requiresConfirmation":true}]}"#.utf8)) }
 }
+
+@Test func onlySafeFailuresMoveOnToTheScreen() {
+    struct Missing: Error {}
+    #expect(ComputerUseAgent.canEscalate(ComputerAction(type: .openApplication, application: "Chrome"), after: Missing()))
+    #expect(ComputerUseAgent.canEscalate(ComputerAction(type: .findMeeting), after: GuidanceError.targetChanged))
+    // Never redo things that send, save or record, and never route around a block.
+    #expect(!ComputerUseAgent.canEscalate(ComputerAction(type: .sendMessage, application: "Sam", text: "hi"), after: Missing()))
+    #expect(!ComputerUseAgent.canEscalate(ComputerAction(type: .createNote, element: "a", text: "b"), after: Missing()))
+    #expect(!ComputerUseAgent.canEscalate(ComputerAction(type: .useComputer, text: "x"), after: Missing()))
+    #expect(!ComputerUseAgent.canEscalate(ComputerAction(type: .openApplication, application: "Terminal"), after: GuidanceError.unsafeAction))
+    #expect(!ComputerUseAgent.canEscalate(ComputerAction(type: .openURL, text: "https://a.com"), after: CancellationError()))
+}
+
+@MainActor private final class MissingAppRuntime: ActionExecuting {
+    let contacts = ContactDirectory()
+    let recorder = MeetingRecorder()
+    let summary = ""
+    var executed: [ComputerAction] = []
+    func execute(_ action: ComputerAction) async throws -> ExecutionResult {
+        executed.append(action)
+        if action.type == .openApplication { throw AssistantFailure("No app named “Chrom” is installed.") }
+        return .completed("Did it on the screen.")
+    }
+}
+
+@Test @MainActor func aFailedQuickStepFinishesOnTheScreen() async throws {
+    let saved = ComputerUseAgent.takeOverCheck
+    ComputerUseAgent.takeOverCheck = { true }
+    defer { ComputerUseAgent.takeOverCheck = saved }
+    let runtime = MissingAppRuntime()
+    let link = CareLink(baseURL: URL(string: "http://localhost/device-api")!, transport: FakeCareServer(),
+                        secrets: MemoryCareSecretStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let vm = VoiceAssistantViewModel(runtime: runtime, speaksResponses: false, enableHoverGuide: false, careLink: link)
+    vm.begin(problem: "Open Chrom")
+    for _ in 0..<100 where vm.isPreparing { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(runtime.executed.map(\.type) == [.openApplication, .useComputer])
+    #expect(runtime.executed.last?.text?.hasPrefix("Open Chrom") == true)
+    #expect(vm.currentTurn?.text == "Did it on the screen.")
+}

@@ -46,8 +46,10 @@ import Foundation
     nonisolated static let computerUseGuide = """
     use_computer: text = the complete task in plain words, with every detail the person gave (max 1000 chars).
     Mamo then operates the screen, mouse and keyboard to do it; the person's request is their permission.
-    Use it when no other action covers the request and it needs on-screen steps (an app setting, clicking
-    through a website or app, finding something in a window, filling in a form with details they gave you).
+    Use it whenever the request needs anything beyond the other actions: an app or website setting, clicking
+    through a site or app, finding something in a window, playing something, filling in a form with details
+    they gave you. When a request mixes a simple step with on-screen work ("open Mail and write…"), put the
+    WHOLE request in one use_computer rather than doing only the simple step.
     Never for entering passwords, payments, purchases, deleting, installing, or security/privacy settings.
     Bigger personal errands (insurance, medical portals, pharmacy, banking and bills, Medicare/Social Security
     and other government sites, taxes, travel): before use_computer, make sure you know (1) which company,

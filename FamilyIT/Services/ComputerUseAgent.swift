@@ -20,6 +20,25 @@ import Foundation
     /// Drops a question still waiting when the run ends (Esc, time limit).
     static var cancelQuestion: (() -> Void)?
 
+    /// Whether Mamo could take over the screen right now (permissions, Claude installed, online), checked
+    /// without prompting. Sign-in is checked when the run starts.
+    static var canTakeOver: Bool { takeOverCheck() }
+    /// Replaceable in tests.
+    static var takeOverCheck: () -> Bool = {
+        AXIsProcessTrusted() && CGPreflightScreenCaptureAccess() && InternetMonitor.shared.isOnline
+            && BackendDiscovery.executable(.claude) != nil
+    }
+
+    /// Actions whose failure can be retried on the screen. Never ones that send, save, record or are the
+    /// screen already: those could happen twice or already did.
+    nonisolated static func canEscalate(_ action: ComputerAction, after error: Error) -> Bool {
+        guard [.openApplication, .focusApplication, .openSettings, .openURL, .findMeeting, .searchWeb,
+               .inspect, .click, .typeText, .checkWiFi].contains(action.type) else { return false }
+        if error is CancellationError { return false }
+        if let guidance = error as? GuidanceError, guidance == .unsafeAction || guidance == .permission { return false }
+        return true
+    }
+
     func run(task: String) async throws -> String {
         if let problem = DesktopController.permissionsProblem { throw AssistantFailure(problem) }
         guard InternetMonitor.shared.isOnline else {
