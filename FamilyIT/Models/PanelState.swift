@@ -48,8 +48,8 @@ enum PanelPhase: Equatable, Sendable {
     var label: String? {
         switch self {
         case .splash, .welcome: nil
-        case .ready, .result, .didntCatch, .stopped: "Tap or press fn to talk"
-        case .listening(let answering): answering ? "Listening for your answer…" : "Listening… press fn when done"
+        case .ready, .result, .didntCatch, .stopped: "Tap or hold fn to talk"
+        case .listening(let answering): answering ? "Listening for your answer…" : "Listening… let go of fn to send"
         case .working: "Working… tap to stop"
         case .asking: "Say your answer, or pick one"
         case .waiting: "Waiting for you… tap to stop"
@@ -102,11 +102,12 @@ enum PanelPhase: Equatable, Sendable {
 enum PanelCopy {
     static let ready = "Tell me what you need."
     static let readyOffline = "Your Mac is offline. I can still open apps and settings, take notes, and help you get back online. Just say “Help me get online”."
-    static let welcome = "Try it: tap the button or press fn, and tell me what you need."
+    static let welcome = "Try it: hold fn and tell me what you need, then let go. Or tap the button."
     static let didntCatch = "Sorry, I didn't catch that. Could you say it again?"
 
     static func spoken(_ line: String) -> String {
-        line.replacingOccurrences(of: "press fn", with: "press F N")
+        line.replacingOccurrences(of: "hold fn", with: "hold F N").replacingOccurrences(of: "press fn", with: "press F N")
+            .replacingOccurrences(of: "of fn", with: "of F N")
     }
 
     static func splashTitle(person: String) -> String {
