@@ -42,6 +42,10 @@ extension ActionExecuting {
     private let wifi = WiFiStatusService()
     private(set) var summary = ""
     private var summarySaved = false
+    /// Who or what the notes are about, from the request ("Dr. Patel visit"). Names the saved note.
+    private var noteLabel: String?
+    /// Called with each saved summary, so Mamo can remember medications and follow-ups.
+    var onSummarySaved: ((String) -> Void)?
     init(planner: any ActionPlanning) { self.planner = planner }
 
     func execute(_ proposed: ComputerAction) async throws -> ExecutionResult {
@@ -92,13 +96,14 @@ extension ActionExecuting {
                 throw AssistantFailure("Meeting notes are turned off by your family. Ask them to turn on meeting notes in the caregiver app.")
             }
             summary = ""; summarySaved = false
+            noteLabel = action.element
             try await recorder.start()
-            return .completed("I’m taking notes from your microphone and Zoom. Choose Stop notes when the visit ends.")
+            return .completed(recorder.status + " Say “stop taking notes” or choose Stop notes when you’re finished.")
         case .stopRecording:
             await recorder.stop()
             try await prepareSummary()
             try await saveSummary()
-            return .completed("Saved your visit summary in Notes.\n\(summary)")
+            return .completed("Saved your notes in Notes.\n\(summary)")
         case .shareSummary:
             // Resolve before summarizing or mutating so a name choice can safely resume this action.
             let recipient: ContactChoice
@@ -127,8 +132,10 @@ extension ActionExecuting {
     }
     private func saveSummary() async throws {
         guard !summarySaved else { return }
-        try await NativeScripts.createNote(title: "Visit Summary", text: summary)
+        try await NativeScripts.createNote(title: MeetingRecorder.noteTitle(label: noteLabel, callApp: recorder.callApp, date: recorder.startedAt),
+                                           text: summary)
         summarySaved = true
+        onSummarySaved?(summary)
     }
     private static func openConversation(_ address: String) {
         var url = URLComponents(); url.scheme = "sms"; url.path = address

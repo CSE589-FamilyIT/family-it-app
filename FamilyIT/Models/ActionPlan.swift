@@ -51,8 +51,13 @@ nonisolated enum ActionRouter {
             ["stop recording", "stop taking notes", "finish my notes", "the meeting is over"].contains(lower) {
             return plan([.init(type: .stopRecording)])
         }
-        if lower.range(of: #"\b(record|start|take)\b.*\b(meeting|notes|call)\b"#, options: .regularExpression) != nil {
-            return plan([.init(type: .startRecording)])
+        // Notes for any conversation: "take notes", "record this call", "transcribe my visit with Dr. Patel".
+        // Not "start a call with Mom" (that's a call, not notes).
+        if lower.range(of: #"\b(take|start|keep|begin)\b.*\bnotes\b"#, options: .regularExpression) != nil ||
+            lower.range(of: #"\b(record|transcribe)\b.*\b(meeting|call|conversation|visit|appointment|this|talk|chat)\b"#, options: .regularExpression) != nil {
+            let with = captures(#"\bwith\s+(?:my\s+)?(.+?)(?:\s+(?:please|now|for me))?[.!?]*$"#, text)?.first
+            let label = with.flatMap { ComputerAction.isSafeText($0, maximum: 60) ? $0 : nil }
+            return plan([.init(type: .startRecording, element: label)])
         }
         if let note = captures(#"^(?:(?:can|could) you |please )?(?:create|make|write|save) (?:a )?note (?:called|named|titled) (.+?) (?:saying|with|:)\s*(.+)$"#, text) {
             return plan([.init(type: .createNote, element: note[0], text: note[1])])

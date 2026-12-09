@@ -284,7 +284,7 @@ struct SupportView: View {
                         Text("Describe what you need. Common requests run immediately on your Mac; Codex or Claude plans unfamiliar wording and complete tasks.")
                         Text("Wi-Fi status and speech transcription are processed locally. Passwords should only be entered in System Settings.")
                         Text("Explicit send requests submit immediately when the recipient is clear. Contact choices appear only when needed. Draft requests prepare a preview without sending.")
-                        Text("Meeting audio is transcribed locally in memory. The actual transcript goes to your selected AI for summarization. Notes persist in Apple Notes; raw audio is never saved. ScreenCaptureKit is used for Zoom audio, with no screen images recorded.")
+                        Text("Meeting audio is transcribed locally in memory. The actual transcript goes to your selected AI for summarization. Notes persist in Apple Notes; raw audio is never saved. ScreenCaptureKit captures the sound your Mac plays (the other side of any call), with no screen images recorded. Without Screen Recording permission, notes use the microphone only.")
                         ForEach(Array(assistant.timings.suffix(15).enumerated()), id: \.offset) { _, timing in Text(timing).font(.caption) }
                         if !assistant.actionLog.isEmpty {
                             Text("Actions this session").font(.headline)
