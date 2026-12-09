@@ -122,7 +122,8 @@ import SwiftUI
     var isShown: Bool { panel.isVisible }
 
     /// `keepConversation`: opened from the notch bar, so show what it was showing instead of starting fresh.
-    func show(listen: Bool = false, sayPrompt: Bool = false, keepConversation: Bool = false) {
+    /// Opening is silent: "Tell me what you need." is on screen, not spoken every time.
+    func show(listen: Bool = false, keepConversation: Bool = false) {
         if notch.isShown { notch.hide() }
         if !isShown {
             // Reopening clears the last conversation, unless Mamo is still in the middle of something.
@@ -136,8 +137,6 @@ import SwiftUI
         if listen {
             model.intro = nil
             assistant.startListening()
-        } else if sayPrompt, assistant.onboarding.flow.isComplete, model.intro == nil {
-            assistant.say(PanelCopy.ready)
         }
         updateIcon()
     }
@@ -164,7 +163,7 @@ import SwiftUI
             return
         }
         if !isShown {
-            show(sayPrompt: true)
+            show()
         } else if model.phase.iconClickHides || !assistant.onboarding.flow.isComplete {
             hide()
         } else {

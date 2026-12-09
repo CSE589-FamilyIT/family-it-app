@@ -119,7 +119,7 @@ import Testing
     try await eventually { h.runtime.executed.count == 1 }
     #expect(h.runtime.executed.first?.application == "Safari")
     #expect(!h.assistant.isPreparing)
-    #expect(h.voice.utterances.last == "Opened Safari.\n\nWhat else can I help with?")
+    #expect(h.voice.utterances.last == "Opened Safari.")
     #expect(h.assistant.currentTurn?.text == h.voice.utterances.last)
 }
 
@@ -274,7 +274,7 @@ import Testing
     try await eventually { !h.assistant.isPreparing }
     #expect(h.runtime.executed.count == 1)
     #expect(h.voice.utterances.isEmpty)
-    #expect(h.assistant.currentTurn?.text == "Opened Safari.\n\nWhat else can I help with?")
+    #expect(h.assistant.currentTurn?.text == "Opened Safari.")
 }
 
 @Test @MainActor func recordingAnnouncementFinishesBeforeCaptureAndSpeechResumesAfterStop() async throws {
@@ -306,16 +306,17 @@ import Testing
     #expect(h.runtime.executed.map(\.type) == [.draftMessage, .sendMessage])
 }
 
-@Test @MainActor func delayedPlanningAnnouncementFiresOnceAndDoesNotUnlockExecution() async throws {
+@Test @MainActor func delayedPlanningAnnouncementIsShownNotSpokenAndDoesNotUnlockExecution() async throws {
     let h = try await FeedbackHarness()
     h.planner.delayed = true
     h.assistant.begin(problem: "Help me with something unfamiliar")
     try await eventually { h.planner.gate != nil }
-    try await eventually { h.voice.utterances == ["I’m working on that."] }
+    try await eventually { h.assistant.currentTurn?.text == "I’m working on that." }
+    #expect(h.voice.utterances.isEmpty)
     #expect(h.assistant.isPreparing)
     h.planner.gate?.resume(returning: h.planner.response); h.planner.gate = nil
     try await eventually { !h.assistant.isPreparing }
-    #expect(h.voice.utterances == ["I’m working on that.", "What would you like to open?"])
+    #expect(h.voice.utterances == ["What would you like to open?"])
 }
 
 @Test @MainActor func cancelledPlanningNeverSpeaksLateResultsOrDelayedAnnouncement() async throws {

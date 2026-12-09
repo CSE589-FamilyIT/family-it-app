@@ -52,8 +52,9 @@ nonisolated enum ActionFeedback {
         return introduction + (actions.contains { $0.type == .startRecording } ? " Say ‘stop recording’ when you’re finished." : "")
     }
 
+    /// Just what happened. No "What else can I help with?" after every task: the panel is already ready for more.
     static func completion(_ results: [String]) -> String {
-        (results + ["What else can I help with?"]).joined(separator: "\n\n")
+        results.joined(separator: "\n\n")
     }
 }
 
