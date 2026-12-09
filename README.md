@@ -54,6 +54,15 @@ On first launch Mamo walks through: welcome → name → family (enter a code / 
 
 When the Mac is connected to family, **Automatic** uses the hosted Mamo assistant (`/assist/plan` and `/assist/summarize` on the device API). The server holds the instructions; the Mac sends only the request and the same safe context it gives the CLIs, with a daily limit per person. Codex and Claude Code remain available as advanced choices in Settings. Without a family connection, Automatic uses whichever CLI is signed in.
 
+## Offline
+
+Mamo keeps helping with no internet. Speech recognition, the natural voice, common requests ("Open Mail", "Check my Wi-Fi", notes, meeting notes) and Wi-Fi help already run on the Mac. For everything else the order is: hosted assistant → Codex/Claude on this Mac → **Apple's on-device model** (macOS 26 with Apple Intelligence on) → a plain answer saying what still works. When the Mac is offline the network steps are skipped, so nobody waits on a request that can't work. **Check AI setup** in Settings shows whether the on-device model is ready.
+
+- **"Help me get online"** (or "my internet isn't working", "I'm offline") checks Wi-Fi and makes one real internet request, then walks the person through the step that fits: turn Wi-Fi on, join a network, or restart the router when Wi-Fi is joined but nothing gets through.
+- Messages can't go out offline, so sends become drafts.
+- A help request made offline is held and sent to family as soon as the Mac is back online; Mamo tells the person to phone if it's urgent.
+- Text the on-device model writes into messages and notes must come from the person's own words, and questions ("what can you do?") are answered, never acted on.
+
 ## Settings from family
 
 On launch and with each heartbeat, Mamo reads `/config`. Contacts and aliases the family adds (for example **my son**) work without Contacts access. The family can also set: send right away vs review first (when off, explicit sends become drafts that need Continue), meeting notes on or off, notes folder, and AI choice. Disconnecting removes these values.
