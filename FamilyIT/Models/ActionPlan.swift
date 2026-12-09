@@ -19,13 +19,20 @@ nonisolated struct ActionPlan: Codable, Equatable, Sendable {
     }
 
     static func decode(_ data: Data) throws -> Self {
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys) == ["reply", "actions"],
               let actions = object["actions"] as? [[String: Any]],
               actions.allSatisfy({ Set($0.keys).isSubset(of: ["type", "application", "element", "text", "requiresConfirmation"]) }) else {
             throw GuidanceError.invalidResponse
         }
-        do { return try JSONDecoder().decode(Self.self, from: data).validated() }
+        // Clear fields an action doesn't use; every field that's kept is still validated below.
+        object["actions"] = actions.map { action -> [String: Any] in
+            guard let type = action["type"] as? String, let used = ComputerAction.usedFields[type] else { return action }
+            var cleaned = action
+            for key in ["application", "element", "text"] where !used.contains(key) { cleaned[key] = NSNull() }
+            return cleaned
+        }
+        do { return try JSONDecoder().decode(Self.self, from: JSONSerialization.data(withJSONObject: object)).validated() }
         catch { throw GuidanceError.invalidResponse }
     }
 }
@@ -83,6 +90,25 @@ nonisolated enum ActionRouter {
         }
         for setting in ComputerAction.settings where lower.contains(setting.lowercased()) && lower.contains("settings") {
             return plan([.init(type: .openSettings, element: setting)])
+        }
+        // Web searches: "open Chrome and search up the latest news", "search the web for…", "google…".
+        let lead = #"^(?:(?:can|could|would) you (?:please )?|please )?"#
+        let searchVerb = #"(?:search(?: up| for| the web for| online for| google for| the internet for)?|look up|google)"#
+        let browsers = #"(safari|google chrome|chrome|firefox|mozilla firefox|microsoft edge|edge|arc|brave)"#
+        if let match = captures(lead + #"(?:open|launch|start|go to|use)\s+"# + browsers + #"\s+(?:and|then|to)\s+(?:then\s+)?"# + searchVerb + #"\s+(.+?)(?: for me| please)?[.!?]*$"#, text),
+           match.count == 2 {
+            return plan([.init(type: .searchWeb, application: match[0], text: match[1])])
+        }
+        if let match = captures(lead + searchVerb + #"\s+(.+?)\s+(?:in|on|using|with)\s+"# + browsers + #"[.!?]*$"#, text), match.count == 2 {
+            return plan([.init(type: .searchWeb, application: match[1], text: match[0])])
+        }
+        // Without a browser named, only clear web searches ("search the web for…", "google…", news/weather);
+        // "search my photos for…" or "look up my doctor" is left to the planner.
+        if let match = captures(lead + #"(?:search (?:the web|online|the internet|google) for|google|look up online)\s+(.+?)(?: for me| please)?[.!?]*$"#, text) {
+            return plan([.init(type: .searchWeb, text: match[0])])
+        }
+        if let match = captures(lead + #"(?:search(?: up| for)?|look up|find)\s+((?:the )?(?:latest |today's |local )?(?:news|weather|headlines)\b.*?)(?: for me| please)?[.!?]*$"#, text) {
+            return plan([.init(type: .searchWeb, text: match[0])])
         }
         if let match = captures(#"^(?:(?:can|could|would) you (?:please )?|please )?(?:open|launch|start|open up)\s+(.+?)(?: for me| please)?[.!?]*$"#, text) {
             let target = match[0]
