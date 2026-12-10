@@ -189,3 +189,8 @@ nonisolated private final class FeedServer: CareTransport, @unchecked Sendable {
     await tooNew.check()
     #expect(tooNew.available == nil)
 }
+
+@Test func hearingCheckOnlyPassesOnAGreeting() {
+    for heard in ["Hello", "hello.", "Hi there", "Hey Mamo", "Hello? Can you hear me"] { #expect(OnboardingFlow.isGreeting(heard), "\(heard)") }
+    for heard in ["", "Let’s check that I can hear you", "yellow", "this is a test", "Thigh"] { #expect(!OnboardingFlow.isGreeting(heard), "\(heard)") }
+}

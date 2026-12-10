@@ -84,6 +84,11 @@ nonisolated struct OnboardingFlow: Equatable, Codable, Sendable {
         return code
     }
 
+    /// The hearing check passes only on a greeting ("Hello", "Hi", "Hey"), not on any sound at all.
+    static func isGreeting(_ text: String) -> Bool {
+        text.lowercased().range(of: #"\b(hello|hallo|hullo|helo|hi|hey|hiya|howdy)\b"#, options: .regularExpression) != nil
+    }
+
     static func pairingCode(in url: URL) -> String? {
         guard url.scheme?.lowercased() == "mamo",
               (url.host?.lowercased() == "pair" || url.path.lowercased().hasSuffix("pair")),

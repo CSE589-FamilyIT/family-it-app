@@ -84,15 +84,33 @@ struct OnboardingView: View {
         case .talkTest:
             title("Let’s check that I can hear you")
             paragraph("Choose Start talking and say “Hello”.")
+            if permissions.microphone != .authorized || permissions.speech != .authorized {
+                // Without these Mamo can never hear "Hello": offer the fix right here instead of a dead end.
+                Text("Mamo needs Microphone and Speech Recognition to hear you.")
+                    .font(MamoType.caption).foregroundStyle(MamoColors.accent).fixedSize(horizontal: false, vertical: true)
+                secondary("Allow Microphone and Speech") {
+                    Task { await permissions.requestMicrophone(); await permissions.requestSpeech() }
+                }
+            }
             primary(talk.listening ? "Stop" : "Start talking", symbol: talk.listening ? "stop.fill" : "mic.fill") { talk.toggle() }
             if !talk.heard.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("You").font(MamoType.captionBold)
-                    Text("“\(talk.heard)”").font(MamoType.body)
+                    Text("“\(talk.heard)”").font(MamoType.body).lineLimit(3)
                 }
             }
+            if talk.heardHello {
+                Label("I heard you!", systemImage: "checkmark.circle.fill")
+                    .font(MamoType.label).foregroundStyle(.green)
+            } else if !talk.listening, !talk.heard.isEmpty {
+                Text("That didn’t sound like “Hello”. Choose Start talking and try again.")
+                    .font(MamoType.caption).foregroundStyle(MamoColors.accent).fixedSize(horizontal: false, vertical: true)
+            }
             if let error = talk.error { Text(error).font(MamoType.caption).foregroundStyle(MamoColors.accent) }
-            secondary(talk.heard.isEmpty ? "Skip this step" : "That’s right, continue") { talk.stop(); store.flow.next() }
+            // Only moves on once Mamo has actually heard "Hello".
+            secondary("Continue") { talk.stop(); store.flow.next() }
+                .disabled(!talk.heardHello)
+                .accessibilityHint(talk.heardHello ? "" : "Available after Mamo hears you say Hello")
         case .aiSetup:
             title("Your assistant")
             if careLink.isPaired {
@@ -238,7 +256,7 @@ struct OnboardingView: View {
         case .enterCode: text = "Enter the code from your family."
         case .inviteFamily: text = "I’ll make a code you can send to your family."
         case .permissions: text = "Mamo needs your OK for a few things. Choose Allow on each one."
-        case .talkTest: text = "Let’s check that I can hear you."
+        case .talkTest: text = "Let’s check that I can hear you. Choose Start talking and say Hello."
         case .aiSetup:
             text = "Your assistant."
             if !careLink.isPaired { Task { aiStatus = await ActionPlanner().diagnostics() } }
@@ -323,12 +341,19 @@ struct FamilyCodeEntry: View {
     @Published private(set) var error: String?
     private let recognition = SpeechRecognitionService()
 
+    /// The check passes only when Mamo actually heard a greeting.
+    var heardHello: Bool { OnboardingFlow.isGreeting(heard) }
+
     func toggle() { listening ? stop() : start() }
 
     func start() {
         error = nil; heard = ""; listening = true
         Task {
-            await recognition.start(onPartialResult: { [weak self] in self?.heard = $0 },
+            await recognition.start(onPartialResult: { [weak self] text in
+                                        self?.heard = text
+                                        // Heard it: stop listening right away so the person doesn't have to.
+                                        if OnboardingFlow.isGreeting(text) { self?.stop() }
+                                    },
                                     onAutomaticFinish: { [weak self] in self?.heard = $0; self?.listening = false },
                                     onError: { [weak self] in
                                         self?.listening = false
