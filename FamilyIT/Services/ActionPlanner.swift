@@ -33,6 +33,9 @@ import Foundation
     start_recording: notes of a conversation in person or on any call (FaceTime, phone, Zoom, Meet…);
     element = who it's with if they said (e.g. "Dr. Patel"), else null.
     share_summary: application = requested recipient; uses the real captured visit summary.
+    start_zoom_meeting/mute_zoom_microphone/unmute_zoom_microphone: no fields; the person's own Zoom meeting and
+    microphone only, never other participants. "Start a meeting" is start_zoom_meeting, NOT start_recording;
+    notes need explicit notes/recording wording ("start a meeting and take notes" is both actions).
     Use null for irrelevant fields and requiresConfirmation=true for compatibility.
     A request can contain multiple actions. Do not just open Messages when asked to text someone.
     Cover EVERY part of the request. Never do only the first part and silently drop the rest: "open Chrome and
@@ -263,7 +266,7 @@ import Foundation
     }
 
     nonisolated static var schema: String {
-        let types = ["open_application", "focus_application", "open_system_settings", "open_url", "check_wifi", "find_meeting", "send_message", "draft_message", "create_note", "start_recording", "stop_recording", "share_summary", "use_computer", "search_web"]
+        let types = ["open_application", "focus_application", "open_system_settings", "open_url", "check_wifi", "find_meeting", "send_message", "draft_message", "create_note", "start_recording", "stop_recording", "share_summary", "use_computer", "search_web", "start_zoom_meeting", "mute_zoom_microphone", "unmute_zoom_microphone"]
         let object: [String: Any] = ["type": "object", "additionalProperties": false, "required": ["reply", "actions"], "properties": [
             "reply": ["type": "string"], "actions": ["type": "array", "maxItems": 8, "items": [
                 "type": "object", "additionalProperties": false, "required": ["type", "application", "element", "text", "requiresConfirmation"],
