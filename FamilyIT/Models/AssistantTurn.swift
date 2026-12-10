@@ -46,6 +46,9 @@ nonisolated enum ActionFeedback {
             case .click: "press \(action.element ?? "the control")"
             case .typeText: "enter your search"
             case .useComputer: "do that on your screen"
+            case .startZoomMeeting: "start your Zoom meeting"
+            case .muteZoomMicrophone: "mute your Zoom microphone"
+            case .unmuteZoomMicrophone: "unmute your Zoom microphone"
             case .none: "check your request"
             }
         }

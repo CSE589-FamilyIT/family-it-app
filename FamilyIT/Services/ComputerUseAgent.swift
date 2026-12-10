@@ -11,6 +11,7 @@ import Foundation
 
     private let desktop = DesktopController()
     private let launcher = MacAppLauncher()
+    private let zoom: any ZoomControlling = ZoomControlService()
     private var steps = 0
     /// Called with a short line after each action, for on-screen progress.
     var onProgress: ((String) -> Void)?
@@ -32,6 +33,8 @@ import Foundation
     /// Actions whose failure can be retried on the screen. Never ones that send, save, record or are the
     /// screen already: those could happen twice or already did.
     nonisolated static func canEscalate(_ action: ComputerAction, after error: Error) -> Bool {
+        // Zoom controls toggle: hand over only when Mamo is sure nothing was pressed.
+        if [.startZoomMeeting, .muteZoomMicrophone, .unmuteZoomMicrophone].contains(action.type) { return error is ZoomNotPressed }
         guard [.openApplication, .focusApplication, .openSettings, .openURL, .findMeeting, .searchWeb,
                .inspect, .click, .typeText, .checkWiFi].contains(action.type) else { return false }
         if error is CancellationError { return false }
@@ -131,6 +134,9 @@ import Foundation
     Start with screenshot. Coordinates are pixels in the most recent screenshot (top-left is 0,0).
     Actions that change the screen return a fresh screenshot; look at it before the next step.
     Prefer open_application over hunting for icons. Prefer keyboard shortcuts when they are reliable.
+    For the person's own Zoom meeting use zoom_start_meeting and zoom_set_microphone instead of clicking: Zoom's
+    mute button is a toggle, and these check the result. Click Zoom's own controls only if one of them says
+    nothing was pressed. Never mute, remove or change other participants.
     Do exactly the task asked and nothing more.
 
     Ask instead of guessing. Use ask_person with ONE short, plain question whenever you need a detail or a
@@ -176,6 +182,10 @@ import Foundation
               inputSchema: #"{"type":"object","properties":{"seconds":{"type":"number","minimum":0.5,"maximum":10}},"required":["seconds"],"additionalProperties":false}"#),
         .init(name: "cursor_position", description: "Return the pointer's pixel position in the latest screenshot.",
               inputSchema: #"{"type":"object","properties":{},"additionalProperties":false}"#),
+        .init(name: "zoom_start_meeting", description: "Start the person's own Zoom meeting (opens Zoom if needed) and confirm it started. Does nothing if a meeting is already active.",
+              inputSchema: #"{"type":"object","properties":{},"additionalProperties":false}"#),
+        .init(name: "zoom_set_microphone", description: "Set the person's own microphone in the active Zoom meeting to muted or unmuted, and confirm it. Safe to call when it's already in that state.",
+              inputSchema: #"{"type":"object","properties":{"muted":{"type":"boolean"}},"required":["muted"],"additionalProperties":false}"#),
         .init(name: "ask_person", description: "Ask the person one short question out loud and wait for their spoken answer (up to 3 minutes). Use for details only they know, or to have them type a password or press a final pay/submit button themselves and say done. Returns their answer, or that they didn't answer.",
               inputSchema: #"{"type":"object","properties":{"question":{"type":"string","maxLength":300}},"required":["question"],"additionalProperties":false}"#)
     ]
@@ -260,6 +270,13 @@ import Foundation
                 case .notFound: return .error("No app named “\(app)” is installed.")
                 case .failed(_, let reason): return .error("Couldn’t open \(app): \(reason)")
                 }
+            case "zoom_start_meeting":
+                onProgress?("Starting Zoom")
+                return try await screenshot(note: try await zoom.execute(.startZoomMeeting))
+            case "zoom_set_microphone":
+                guard let muted = args["muted"] as? Bool else { throw DesktopError("Missing true/false “muted”.") }
+                onProgress?(muted ? "Muting Zoom" : "Unmuting Zoom")
+                return .init(content: [.text(try await zoom.execute(muted ? .muteZoomMicrophone : .unmuteZoomMicrophone))])
             case "wait":
                 let seconds = min(max((args["seconds"] as? NSNumber)?.doubleValue ?? 1, 0.5), 10)
                 try await Task.sleep(for: .milliseconds(Int(seconds * 1000)))

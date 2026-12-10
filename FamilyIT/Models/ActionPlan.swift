@@ -43,7 +43,7 @@ nonisolated enum ActionRouter {
         let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = text.lowercased().replacingOccurrences(of: "’", with: "'")
         func plan(_ actions: [ComputerAction]) -> ActionPlan { .init(reply: "", actions: actions) }
-        if lower.hasPrefix("don't ") || lower.hasPrefix("do not ") {
+        if lower.range(of: #"^(?:(?:can|could|would) you (?:please )?|please )?(?:don't|do not|never)\s"#, options: .regularExpression) != nil {
             return .init(reply: "Okay, I won’t take that action.", actions: [])
         }
         // Message content is opaque. Never split it into additional commands or open links from it.
@@ -59,8 +59,8 @@ nonisolated enum ActionRouter {
             return plan([.init(type: .stopRecording)])
         }
         // Notes for any conversation: "take notes", "record this call", "transcribe my visit with Dr. Patel".
-        // Not "start a call with Mom" (that's a call, not notes).
-        if lower.range(of: #"\b(take|start|keep|begin)\b.*\bnotes\b"#, options: .regularExpression) != nil ||
+        // Not "start a call with Mom" (that's a call, not notes). "Start a meeting then take notes" is two steps.
+        if !lower.contains(" then "), lower.range(of: #"\b(take|start|keep|begin)\b.*\bnotes\b"#, options: .regularExpression) != nil ||
             lower.range(of: #"\b(record|transcribe)\b.*\b(meeting|call|conversation|visit|appointment|this|talk|chat)\b"#, options: .regularExpression) != nil {
             let with = captures(#"\bwith\s+(?:my\s+)?(.+?)(?:\s+(?:please|now|for me))?[.!?]*$"#, text)?.first
             let label = with.flatMap { ComputerAction.isSafeText($0, maximum: 60) ? $0 : nil }
@@ -82,6 +82,16 @@ nonisolated enum ActionRouter {
                 return plan(first.actions + second.actions)
             }
             return nil
+        }
+        // The person's own Zoom meeting and microphone. Exact phrasings only; anything looser goes to the planner.
+        let command = lower.replacingOccurrences(of: #"^(?:mamo,? )?(?:(?:can|could|would) you (?:please )?|please )?"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".!? "))
+        if command.range(of: #"^start (?:a |the |my )?(?:new )?(?:zoom )?(?:meeting|call)(?: (?:in|on) zoom)?$"#, options: .regularExpression) != nil,
+           command.contains("meeting") || command.contains("zoom") {
+            return plan([.init(type: .startZoomMeeting)])
+        }
+        if let mic = captures(#"^(mute|unmute) (?:me|myself|my (?:zoom )?(?:microphone|mic)|zoom)(?: (?:in|on) zoom)?$"#, command) {
+            return plan([.init(type: mic[0] == "mute" ? .muteZoomMicrophone : .unmuteZoomMicrophone)])
         }
         if lower.range(of: #"\b(join|open|find)\b.*\b(meeting|appointment|invite|invitation)\b"#, options: .regularExpression) != nil,
            !lower.contains("http") { return plan([.init(type: .findMeeting)]) }

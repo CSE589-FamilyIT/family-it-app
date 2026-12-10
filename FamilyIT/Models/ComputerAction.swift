@@ -19,6 +19,9 @@ nonisolated enum ActionType: String, Codable, Sendable {
     case shareSummary = "share_summary"
     case useComputer = "use_computer"
     case searchWeb = "search_web"
+    case startZoomMeeting = "start_zoom_meeting"
+    case muteZoomMicrophone = "mute_zoom_microphone"
+    case unmuteZoomMicrophone = "unmute_zoom_microphone"
 }
 
 nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
@@ -64,7 +67,7 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .startRecording:
             // element: who the conversation is with ("Dr. Patel"), only to name the saved note.
             guard application == nil, text == nil, element.map({ Self.isSafeText($0, maximum: 60) }) ?? true else { throw GuidanceError.unsafeAction }
-        case .checkWiFi, .findMeeting, .stopRecording:
+        case .checkWiFi, .findMeeting, .stopRecording, .startZoomMeeting, .muteZoomMicrophone, .unmuteZoomMicrophone:
             guard application == nil, element == nil, text == nil else { throw GuidanceError.unsafeAction }
         case .shareSummary:
             guard let application, Self.isSafeRecipient(application), element == nil, text == nil else { throw GuidanceError.unsafeAction }
@@ -105,7 +108,8 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         "create_note": ["element", "text"], "start_recording": ["element"], "stop_recording": [],
         "share_summary": ["application"], "use_computer": ["text"], "search_web": ["application", "text"],
         "inspect_accessibility_element": ["application", "element"], "click_accessibility_element": ["application", "element"],
-        "type_confirmed_text": ["application", "element", "text"]
+        "type_confirmed_text": ["application", "element", "text"],
+        "start_zoom_meeting": [], "mute_zoom_microphone": [], "unmute_zoom_microphone": []
     ]
 
     /// Browsers Mamo can search in, by the names people say.
@@ -147,6 +151,9 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .stopRecording: "Stop and summarize meeting notes."
         case .shareSummary: "Share the visit summary with \(application ?? "")."
         case .useComputer: "Mamo wants to use your screen, mouse and keyboard to: \(text ?? ""). Press Esc any time to stop."
+        case .startZoomMeeting: "Start a Zoom meeting."
+        case .muteZoomMicrophone: "Mute your Zoom microphone."
+        case .unmuteZoomMicrophone: "Unmute your Zoom microphone."
         }
     }
     var safeLogDescription: String {
@@ -169,6 +176,9 @@ nonisolated struct ComputerAction: Codable, Equatable, Sendable, Identifiable {
         case .stopRecording: "Stopped meeting notes."
         case .shareSummary: "Submitted the requested summary."
         case .useComputer: "Operated the screen for a confirmed task."
+        case .startZoomMeeting: "Started a Zoom meeting."
+        case .muteZoomMicrophone: "Muted the Zoom microphone."
+        case .unmuteZoomMicrophone: "Unmuted the Zoom microphone."
         }
     }
 }

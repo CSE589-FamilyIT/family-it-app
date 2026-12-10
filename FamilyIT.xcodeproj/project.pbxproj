@@ -11,6 +11,7 @@
 		5A1000000000000000000020 /* PermissionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000020 /* PermissionsView.swift */; };
 		5A1000000000000000000010 /* OfflineHelp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000010 /* OfflineHelp.swift */; };
 		5A1000000000000000000011 /* ComputerUseAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000011 /* ComputerUseAgent.swift */; };
+		7B1000000000000000000001 /* ZoomControlService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2000000000000000000001 /* ZoomControlService.swift */; };
 		5A1000000000000000000012 /* DesktopControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000012 /* DesktopControl.swift */; };
 		5A1000000000000000000013 /* InternetMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000013 /* InternetMonitor.swift */; };
 		5A1000000000000000000014 /* MamoMCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000014 /* MamoMCPServer.swift */; };
@@ -59,6 +60,7 @@
 		5A2000000000000000000020 /* PermissionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/PermissionsView.swift; sourceTree = "<group>"; };
 		5A2000000000000000000010 /* OfflineHelp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/OfflineHelp.swift; sourceTree = "<group>"; };
 		5A2000000000000000000011 /* ComputerUseAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ComputerUseAgent.swift; sourceTree = "<group>"; };
+		7B2000000000000000000001 /* ZoomControlService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/ZoomControlService.swift; sourceTree = "<group>"; };
 		5A2000000000000000000012 /* DesktopControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/DesktopControl.swift; sourceTree = "<group>"; };
 		5A2000000000000000000013 /* InternetMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/InternetMonitor.swift; sourceTree = "<group>"; };
 		5A2000000000000000000014 /* MamoMCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/MamoMCPServer.swift; sourceTree = "<group>"; };
@@ -143,6 +145,7 @@
 				5A2000000000000000000020 /* PermissionsView.swift */,
 				5A2000000000000000000010 /* OfflineHelp.swift */,
 				5A2000000000000000000011 /* ComputerUseAgent.swift */,
+				7B2000000000000000000001 /* ZoomControlService.swift */,
 				5A2000000000000000000012 /* DesktopControl.swift */,
 				5A2000000000000000000013 /* InternetMonitor.swift */,
 				5A2000000000000000000014 /* MamoMCPServer.swift */,
@@ -317,6 +320,7 @@
 				5A1000000000000000000020 /* PermissionsView.swift in Sources */,
 				5A1000000000000000000010 /* OfflineHelp.swift in Sources */,
 				5A1000000000000000000011 /* ComputerUseAgent.swift in Sources */,
+				7B1000000000000000000001 /* ZoomControlService.swift in Sources */,
 				5A1000000000000000000012 /* DesktopControl.swift in Sources */,
 				5A1000000000000000000013 /* InternetMonitor.swift in Sources */,
 				5A1000000000000000000014 /* MamoMCPServer.swift in Sources */,

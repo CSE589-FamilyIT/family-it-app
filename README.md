@@ -30,6 +30,9 @@ Hearing fn in other apps requires Accessibility permission. Mamo asks once on fi
 
 - “Open Safari.”
 - “Open Safari then open Notes.”
+- “Start a Zoom meeting.”
+- “Mute me.” / “Unmute my Zoom microphone.”
+- “Start a meeting then take notes.”
 - “Check if I am connected to Wi-Fi.”
 - “Text John that I’m joining my appointment.”
 - “Open Messages and text John that I will be there soon.”
@@ -107,6 +110,7 @@ The fixed Messages implementation currently submits through an iMessage service.
 
 The real workflow is flexible; it has no predetermined next act or hardcoded meeting URL.
 
+- Zoom meeting controls start the person's own meeting (from Home or the preview) and set their own microphone to muted or unmuted, through Accessibility. Mamo checks the result, keeps the requested state on repeats, and never presses again automatically. If Zoom's controls can't be read and nothing was pressed, Mamo finishes the request on the screen instead; the screen agent uses the same checked `zoom_start_meeting` / `zoom_set_microphone` tools rather than clicking the mute toggle. Sign-in, disconnected audio and host restrictions get an explanation. Starting a meeting never starts notes. Live checklist: [docs/fam-13-validation.md](docs/fam-13-validation.md).
 - Wi-Fi checks open settings and read CoreWLAN locally. Hidden/redacted network names are reported as unavailable. Joining a network remains a separate guided flow; passwords are entered only in System Settings.
 - Safari invitation lookup reads accessible URLs from the front Safari window, bounded by a time/node limit. It recognizes Zoom, Google Meet, and Teams meeting URLs. Multiple links produce a choice; inaccessible Gmail content produces an honest request to open/paste the link. It does not search the Gmail account or require Safari JavaScript automation.
 - Notes work for **any conversation**: in person (microphone) or a call in any app or browser (FaceTime, Zoom, Meet, Teams, WhatsApp, iPhone calls on the Mac). Mamo captures the microphone with AVAudioEngine plus everything the Mac plays (except Mamo) with ScreenCaptureKit. Say “take notes”, “record this call” or “take notes for my visit with Dr. Patel”. Without Screen & System Audio Recording permission, notes use the microphone only. Joining a call never starts capture automatically.

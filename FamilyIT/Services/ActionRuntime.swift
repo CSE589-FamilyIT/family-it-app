@@ -40,13 +40,17 @@ extension ActionExecuting {
     let planner: any ActionPlanning
     private let executor = SafeComputerExecutor()
     private let wifi = WiFiStatusService()
+    private let zoom: any ZoomControlling
     private(set) var summary = ""
     private var summarySaved = false
     /// Who or what the notes are about, from the request ("Dr. Patel visit"). Names the saved note.
     private var noteLabel: String?
     private var savedTitle = "Conversation notes"
     private static var notesFolder: String { (UserDefaults.standard.string(forKey: "notesFolder")).flatMap { $0.isEmpty ? nil : $0 } ?? "Mamo" }
-    init(planner: any ActionPlanning) { self.planner = planner }
+    init(planner: any ActionPlanning, zoom: (any ZoomControlling)? = nil) {
+        self.planner = planner
+        self.zoom = zoom ?? ZoomControlService()
+    }
 
     func execute(_ proposed: ComputerAction) async throws -> ExecutionResult {
         let action = try proposed.validated()
@@ -118,6 +122,8 @@ extension ActionExecuting {
             try await prepareSummary()
             if !summarySaved { try await saveSummary() }
             return try await execute(.init(type: .sendMessage, application: recipient.destination, text: summary))
+        case .startZoomMeeting, .muteZoomMicrophone, .unmuteZoomMicrophone:
+            return .completed(try await zoom.execute(action.type))
         case .useComputer:
             return .completed(try await ComputerUseAgent().run(task: action.text!))
         case .createNote:

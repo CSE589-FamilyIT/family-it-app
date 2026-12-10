@@ -174,7 +174,8 @@ import CoreLocation
     func execute(_ proposal: ComputerAction) async throws -> String {
         let action = try proposal.validated()
         switch action.type {
-        case .checkWiFi, .findMeeting, .startRecording, .stopRecording, .shareSummary, .draftMessage, .useComputer:
+        case .checkWiFi, .findMeeting, .startRecording, .stopRecording, .shareSummary, .draftMessage, .useComputer,
+             .startZoomMeeting, .muteZoomMicrophone, .unmuteZoomMicrophone:
             throw GuidanceError.unsafeAction // These capabilities are owned by ActionRuntime.
         case .none: return "No action was needed."
         case .openApplication:
