@@ -139,20 +139,6 @@ import Foundation
         return "Conversation notes – \(day)"
     }
 
-    // These callbacks run on system background threads (the permission answer, the audio thread). Closures
-    // written inside this main-actor class would be main-actor isolated, and Swift 6 traps when they're called
-    // off the main thread, crashing Mamo as soon as notes start. Creating them in nonisolated functions avoids it.
-    private nonisolated static func requestSpeechAuthorization() async -> Bool {
-        if SFSpeechRecognizer.authorizationStatus() == .authorized { return true }
-        return await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
-        }
-    }
-
-    private nonisolated static func installMicrophoneTap(on input: AVAudioInputNode, format: AVAudioFormat, transcriber: MeetingTranscriber) {
-        input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in transcriber.append(buffer) }
-    }
-
     func stop() async {
         isRecording = false
         engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil
